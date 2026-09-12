@@ -15,7 +15,7 @@ function neuropilMasks = estimateNeuropilMasks(roiMasks, options)
 %   neuropilMasks = estimateNeuropilMasks(roiMasks,Name=VALUE) specifies
 %   options using one or more name-value arguments. An option that is not
 %   given takes its default value from
-%   nansen.twophoton.roisignals.extract.getDefaultParameters:
+%   nansen.module.twophoton.roisignals.extract.getDefaultParameters:
 %       roiInd                  - Indices of the rois to create neuropil
 %                                 masks for, or "all" (default). The
 %                                 third dimension of neuropilMasks
@@ -47,8 +47,8 @@ function neuropilMasks = estimateNeuropilMasks(roiMasks, options)
 %
 %   See also nansen.processing.roi.createMasks,
 %   nansen.processing.roi.prepareRoiMasks,
-%   nansen.twophoton.roisignals.extractF,
-%   nansen.twophoton.roisignals.extract.getDefaultParameters
+%   nansen.module.twophoton.roisignals.extractF,
+%   nansen.module.twophoton.roisignals.extract.getDefaultParameters
 
     % TODO
     %   [ ] Stop growing at the maxNeuropilRadius parameter instead of
@@ -163,7 +163,7 @@ end
 
 function params = addDefaultValues(options)
 %addDefaultValues - Add the default value of each option that is not given
-    defaults = nansen.twophoton.roisignals.extract.getDefaultParameters();
+    defaults = nansen.module.twophoton.roisignals.extract.getDefaultParameters();
 
     optionNames = ["roiInd", "imageMask", "excludeRoiFromNeuropil", ...
         "neuropilExpansionFactor", "cellNeuropilSeparation"];

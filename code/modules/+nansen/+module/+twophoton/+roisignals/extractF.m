@@ -17,14 +17,14 @@ function [signalArray, params] = extractF(imageData, roiData, optionsStruct, opt
 %   options as fields of the scalar struct optionsStruct. The field names
 %   are the names of the name-value arguments below. Fields with other
 %   names are ignored, so that optionsStruct can be the struct returned
-%   by nansen.twophoton.roisignals.extract.getDefaultParameters.
+%   by nansen.module.twophoton.roisignals.extract.getDefaultParameters.
 %
 %   signalArray = extractF(...,Name=VALUE) specifies options using one or
 %   more name-value arguments. An option given by name replaces the field
 %   of the same name in optionsStruct. An option that is not given takes
 %   the default value listed below. extractF sets the defaults of
 %   showTimer, verbose, signalDataType and channelNum, and the others
-%   come from nansen.twophoton.roisignals.extract.getDefaultParameters:
+%   come from nansen.module.twophoton.roisignals.extract.getDefaultParameters:
 %       roiInd                  - Indices of the rois to extract signals
 %                                 for, or "all" (default).
 %       imageMask               - Logical matrix of size
@@ -61,7 +61,7 @@ function [signalArray, params] = extractF(imageData, roiData, optionsStruct, opt
 %                                 The default is serialExtract for fewer
 %                                 than 200 rois and batchExtract for 200
 %                                 rois or more. Both are in the package
-%                                 nansen.twophoton.roisignals.extract.
+%                                 nansen.module.twophoton.roisignals.extract.
 %       roiMaskFormat           - Format of the prepared roi masks,
 %                                 "struct" for serialExtract and
 %                                 "sparse" for batchExtract. It is set
@@ -94,12 +94,12 @@ function [signalArray, params] = extractF(imageData, roiData, optionsStruct, opt
 %   Example: Extract the signal of one roi from a numeric array
 %       imageData = rand(64,64,100);
 %       roiArray = RoI("Circle",[32,32,5],[64,64]);
-%       signalArray = nansen.twophoton.roisignals.extractF( ...
+%       signalArray = nansen.module.twophoton.roisignals.extractF( ...
 %           imageData,roiArray,createNeuropilMask=false);
 %       plot(signalArray)
 %
-%   See also nansen.twophoton.roisignals.computeDff,
-%   nansen.twophoton.roisignals.extract.getDefaultParameters,
+%   See also nansen.module.twophoton.roisignals.computeDff,
+%   nansen.module.twophoton.roisignals.extract.getDefaultParameters,
 %   nansen.processing.roi.prepareRoiMasks, nansen.stack.ImageStack, RoI
 
     % Todo:
@@ -155,7 +155,7 @@ function [signalArray, params] = extractF(imageData, roiData, optionsStruct, opt
     % replace the value in the struct.
     if ~isempty(optionsStruct)
         nvPairs = combineOptions(optionsStruct, options); % Local function
-        [signalArray, params] = nansen.twophoton.roisignals.extractF( ...
+        [signalArray, params] = nansen.module.twophoton.roisignals.extractF( ...
             imageData, roiData, nvPairs{:});
         return
     end
@@ -254,7 +254,7 @@ end
 
 function params = addDefaultValues(options)
 %addDefaultValues - Add the default value of each option that is not given
-    params = nansen.twophoton.roisignals.extract.getDefaultParameters();
+    params = nansen.module.twophoton.roisignals.extract.getDefaultParameters();
 
     % Remove the fields that configure the options editor. The name of
     % such a field is the name of a parameter followed by an underscore.
@@ -348,7 +348,7 @@ function params = updateParameters(params, imageStack, roiArray)
 
     % Only serial extract supports median/percentile methods.
     if ~strcmp( params.pixelComputationMethod, 'mean' )
-        params.extractFcn = @nansen.twophoton.roisignals.extract.serialExtract;
+        params.extractFcn = @nansen.module.twophoton.roisignals.extract.serialExtract;
     end
 
     % Count number of rois to extract signals for.
@@ -358,14 +358,14 @@ function params = updateParameters(params, imageStack, roiArray)
     % for fewer rois and batchExtract is faster for more rois.
     % Todo: Find out if the 200 threshold depends on memory/cpu
     if numRois < 200 && isempty(params.extractFcn)
-        params.extractFcn = @nansen.twophoton.roisignals.extract.serialExtract;
+        params.extractFcn = @nansen.module.twophoton.roisignals.extract.serialExtract;
         params.roiMaskFormat = 'struct';
 
     elseif numRois >= 200 && isempty(params.extractFcn)
-        params.extractFcn = @nansen.twophoton.roisignals.extract.batchExtract;
+        params.extractFcn = @nansen.module.twophoton.roisignals.extract.batchExtract;
         params.roiMaskFormat = 'sparse';
 
-    elseif isequal(params.extractFcn, @nansen.twophoton.roisignals.extract.serialExtract)
+    elseif isequal(params.extractFcn, @nansen.module.twophoton.roisignals.extract.serialExtract)
         if ~strcmp(params.roiMaskFormat, 'struct')
             params.roiMaskFormat = 'struct';
             msg = ['Roi mask format was changed to ''struct'' because ', ...
@@ -373,7 +373,7 @@ function params = updateParameters(params, imageStack, roiArray)
             warning(msg);
         end
 
-    elseif isequal(params.extractFcn, @nansen.twophoton.roisignals.extract.batchExtract)
+    elseif isequal(params.extractFcn, @nansen.module.twophoton.roisignals.extract.batchExtract)
         if ~strcmp(params.roiMaskFormat, 'sparse')
             params.roiMaskFormat = 'sparse';
             msg = ['Roi mask format was changed to ''sparse'' because ', ...
@@ -397,7 +397,7 @@ function signalArray = extractFromMultipleChannels(imageStack, roiData, varargin
         else
             error('Unknown roi format for multichannel signal extraction. Please contact support.')
         end
-        signalArray{i} = nansen.twophoton.roisignals.extractF(imageStack, iRoiData, varargin{:});
+        signalArray{i} = nansen.module.twophoton.roisignals.extractF(imageStack, iRoiData, varargin{:});
     end
     %signalArray = cellfun(@(c) reshape(c, [1, size(c)]), signalArray, 'UniformOutput', false);
     signalArray = cat(ndims(signalArray)+1, signalArray{:});

@@ -1,5 +1,5 @@
 classdef ExtractFTest < matlab.unittest.TestCase
-    %ExtractFTest Unit tests for nansen.twophoton.roisignals.extractF.
+    %ExtractFTest Unit tests for nansen.module.twophoton.roisignals.extractF.
     %
     %   The extracted signals are compared with the mean pixel values of
     %   hand-made masks. Three square rois lie in a 48-by-64 image: roi 1
@@ -35,7 +35,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
             isInOneRoi = sum(roiMasks, 3) == 1;
 
-            signalArray = nansen.twophoton.roisignals.extractF( ...
+            signalArray = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, signalDataType="double");
 
             expected = meanInMasks(imageData, roiMasks & isInOneRoi);
@@ -48,7 +48,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             [rois, roiMasks] = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
 
-            signalArray = nansen.twophoton.roisignals.extractF( ...
+            signalArray = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, excludeRoiOverlaps=false, signalDataType="double");
 
             expected = meanInMasks(imageData, roiMasks);
@@ -62,7 +62,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             imageData = createTwoLevelStack(any(roiMasks, 3), ...
                 testCase.NumFrames, backgroundValue, 6000);
 
-            signalArray = nansen.twophoton.roisignals.extractF( ...
+            signalArray = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, signalDataType="double");
 
             expected = backgroundValue * ones(testCase.NumFrames, 3);
@@ -78,7 +78,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             imageData = createTwoLevelStack(~imageMask, ...
                 testCase.NumFrames, backgroundValue, 9000);
 
-            signalArray = nansen.twophoton.roisignals.extractF( ...
+            signalArray = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, imageMask=imageMask, signalDataType="double");
 
             expected = backgroundValue * ones(testCase.NumFrames, 3);
@@ -90,11 +90,11 @@ classdef ExtractFTest < matlab.unittest.TestCase
             rois = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
 
-            serialSignals = nansen.twophoton.roisignals.extractF(imageData, rois, ...
-                extractFcn=@nansen.twophoton.roisignals.extract.serialExtract, ...
+            serialSignals = nansen.module.twophoton.roisignals.extractF(imageData, rois, ...
+                extractFcn=@nansen.module.twophoton.roisignals.extract.serialExtract, ...
                 roiMaskFormat="struct", signalDataType="double");
-            batchSignals = nansen.twophoton.roisignals.extractF(imageData, rois, ...
-                extractFcn=@nansen.twophoton.roisignals.extract.batchExtract, ...
+            batchSignals = nansen.module.twophoton.roisignals.extractF(imageData, rois, ...
+                extractFcn=@nansen.module.twophoton.roisignals.extract.batchExtract, ...
                 roiMaskFormat="sparse", signalDataType="double");
 
             testCase.verifyEqual(batchSignals, serialSignals, AbsTol=testCase.AbsTol)
@@ -104,8 +104,8 @@ classdef ExtractFTest < matlab.unittest.TestCase
             rois = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
 
-            allSignals = nansen.twophoton.roisignals.extractF(imageData, rois);
-            selectedSignals = nansen.twophoton.roisignals.extractF( ...
+            allSignals = nansen.module.twophoton.roisignals.extractF(imageData, rois);
+            selectedSignals = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, roiInd=[3, 1]);
 
             testCase.verifyEqual(selectedSignals, allSignals(:, :, [3, 1]))
@@ -115,7 +115,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             rois = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
 
-            [~, params] = nansen.twophoton.roisignals.extractF( ...
+            [~, params] = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, createNeuropilMask=false, roiInd=[3, 1]);
 
             testCase.verifyFalse(params.createNeuropilMask)
@@ -126,12 +126,12 @@ classdef ExtractFTest < matlab.unittest.TestCase
             rois = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
 
-            [~, params] = nansen.twophoton.roisignals.extractF(imageData, rois);
+            [~, params] = nansen.module.twophoton.roisignals.extractF(imageData, rois);
 
             testCase.verifyEqual(params.roiInd, 1:3)
             testCase.verifyEqual(params.imageMask, true(testCase.ImageSize))
             testCase.verifyEqual(params.extractFcn, ...
-                @nansen.twophoton.roisignals.extract.serialExtract)
+                @nansen.module.twophoton.roisignals.extract.serialExtract)
             testCase.verifyTrue(params.createNeuropilMask)
         end
 
@@ -141,9 +141,9 @@ classdef ExtractFTest < matlab.unittest.TestCase
             optionsStruct = struct('createNeuropilMask', false, 'roiInd', 2);
 
             [signalsFromStruct, paramsFromStruct] = ...
-                nansen.twophoton.roisignals.extractF(imageData, rois, optionsStruct);
+                nansen.module.twophoton.roisignals.extractF(imageData, rois, optionsStruct);
             [signalsFromNames, paramsFromNames] = ...
-                nansen.twophoton.roisignals.extractF(imageData, rois, ...
+                nansen.module.twophoton.roisignals.extractF(imageData, rois, ...
                 createNeuropilMask=false, roiInd=2);
 
             testCase.verifySize(signalsFromStruct, [testCase.NumFrames, 1])
@@ -158,7 +158,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
             optionsStruct = struct('createNeuropilMask', true, 'roiInd', 2);
 
-            [signalArray, params] = nansen.twophoton.roisignals.extractF( ...
+            [signalArray, params] = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, optionsStruct, createNeuropilMask=false);
 
             testCase.verifySize(signalArray, [testCase.NumFrames, 1])
@@ -170,11 +170,11 @@ classdef ExtractFTest < matlab.unittest.TestCase
             % options editor and are not options of extractF.
             rois = createRois(testCase.ImageSize);
             imageData = createRandomStack(testCase.ImageSize, testCase.NumFrames);
-            optionsStruct = nansen.twophoton.roisignals.extract.getDefaultParameters();
+            optionsStruct = nansen.module.twophoton.roisignals.extract.getDefaultParameters();
 
-            signalsFromStruct = nansen.twophoton.roisignals.extractF( ...
+            signalsFromStruct = nansen.module.twophoton.roisignals.extractF( ...
                 imageData, rois, optionsStruct);
-            signalsFromDefaults = nansen.twophoton.roisignals.extractF(imageData, rois);
+            signalsFromDefaults = nansen.module.twophoton.roisignals.extractF(imageData, rois);
 
             testCase.verifyEqual(signalsFromStruct, signalsFromDefaults)
         end
@@ -185,7 +185,7 @@ classdef ExtractFTest < matlab.unittest.TestCase
             optionsStruct = struct('pixelComputationMethod', 'max');
 
             testCase.verifyError( ...
-                @() nansen.twophoton.roisignals.extractF(imageData, rois, optionsStruct), ...
+                @() nansen.module.twophoton.roisignals.extractF(imageData, rois, optionsStruct), ...
                 "MATLAB:validators:mustBeMember")
         end
     end
