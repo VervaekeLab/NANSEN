@@ -182,6 +182,7 @@
     },
     {
       "name": "NANSEN Two-Photon Module",
+      "id": "nansen-twophoton",
       "dependencyType": "community-toolbox",
       "requirementLevel": "required",
       "source": "https://github.com/NansenModules/NANSEN-TwoPhoton",
