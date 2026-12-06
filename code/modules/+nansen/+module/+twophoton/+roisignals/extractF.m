@@ -100,7 +100,7 @@ function [signalArray, params] = extractF(imageData, roiData, optionsStruct, opt
 %
 %   See also nansen.module.twophoton.roisignals.computeDff,
 %   nansen.module.twophoton.roisignals.extract.getDefaultParameters,
-%   nansen.processing.roi.prepareRoiMasks, nansen.stack.ImageStack, RoI
+%   nansen.module.twophoton.roi.prepareRoiMasks, nansen.stack.ImageStack, RoI
 
     % Todo:
     %   [x] Implement a standard set of options across signal extraction

@@ -1,7 +1,7 @@
 classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
     %EstimateNeuropilMasksTest Unit tests for estimateNeuropilMasks.
     %
-    %   Tests nansen.processing.roi.estimateNeuropilMasks on three square
+    %   Tests nansen.module.twophoton.roi.estimateNeuropilMasks on three square
     %   roi masks in a 64-by-64 image. Roi 1 and roi 2 are 3 pixels apart,
     %   so that roi 2 lies where the neuropil mask of roi 1 grows. Roi 3
     %   has no neighbors.
@@ -30,7 +30,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testMasksLeaveOutRoiPixels(testCase, fullImageMask)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, imageMask=fullImageMask);
 
             isRoiPixel = any(roiMasks, 3);
@@ -40,7 +40,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testNeighborRoiIsKeptWhenRoisAreNotExcluded(testCase)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, excludeRoiFromNeuropil=false);
 
             maskOfRoi1 = neuropilMasks(:, :, 1);
@@ -55,7 +55,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
             imageMask = true(testCase.ImageSize);
             imageMask(:, 1:19) = false; % The columns to the left of roi 1
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, imageMask=imageMask);
 
             testCase.verifyFalse(any(neuropilMasks & ~imageMask, "all"))
@@ -67,7 +67,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
             imageMask = true(testCase.ImageSize);
             imageMask(:, 1:19) = false;
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, imageMask=imageMask, excludeRoiFromNeuropil=false);
 
             testCase.verifyFalse(any(neuropilMasks & ~imageMask, "all"))
@@ -77,7 +77,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
             roiMasks = createRoiMasks(testCase.ImageSize);
             expansionFactor = 2;
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, neuropilExpansionFactor=expansionFactor);
 
             roiArea = squeeze(sum(roiMasks, [1, 2]));
@@ -88,9 +88,9 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testLargerExpansionFactorGivesLargerMasks(testCase)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            smallMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            smallMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, neuropilExpansionFactor=2);
-            largeMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            largeMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, neuropilExpansionFactor=4);
 
             smallArea = squeeze(sum(smallMasks, [1, 2]));
@@ -101,7 +101,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testSeparationKeepsMasksAwayFromRois(testCase)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, cellNeuropilSeparation=2);
 
             % Two steps cover the eight neighbors of every roi pixel
@@ -112,8 +112,8 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testRoiIndSelectsAndOrdersMasks(testCase)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            allMasks = nansen.processing.roi.estimateNeuropilMasks(roiMasks);
-            selectedMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            allMasks = nansen.module.twophoton.roi.estimateNeuropilMasks(roiMasks);
+            selectedMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, roiInd=[3, 1]);
 
             testCase.verifyEqual(selectedMasks, allMasks(:, :, [3, 1]))
@@ -122,8 +122,8 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
         function testRoiIndAllEqualsDefault(testCase)
             roiMasks = createRoiMasks(testCase.ImageSize);
 
-            defaultMasks = nansen.processing.roi.estimateNeuropilMasks(roiMasks);
-            allMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+            defaultMasks = nansen.module.twophoton.roi.estimateNeuropilMasks(roiMasks);
+            allMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
                 roiMasks, roiInd="all");
 
             testCase.verifySize(allMasks, size(roiMasks))
@@ -134,7 +134,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
             roiMasks = createRoiMasks(testCase.ImageSize);
 
             testCase.verifyError( ...
-                @() nansen.processing.roi.estimateNeuropilMasks(roiMasks, imageMask=true(10, 10)), ...
+                @() nansen.module.twophoton.roi.estimateNeuropilMasks(roiMasks, imageMask=true(10, 10)), ...
                 "NANSEN:RoiSignals:ImageMaskSizeMismatch")
         end
 
@@ -142,7 +142,7 @@ classdef EstimateNeuropilMasksTest < matlab.unittest.TestCase
             roiMasks = createRoiMasks(testCase.ImageSize);
 
             testCase.verifyError( ...
-                @() nansen.processing.roi.estimateNeuropilMasks(roiMasks, roiInd=0), ...
+                @() nansen.module.twophoton.roi.estimateNeuropilMasks(roiMasks, roiInd=0), ...
                 "NANSEN:RoiSignals:InvalidRoiIndices")
         end
     end

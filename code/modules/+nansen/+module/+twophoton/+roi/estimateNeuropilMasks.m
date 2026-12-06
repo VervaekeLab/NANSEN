@@ -41,12 +41,12 @@ function neuropilMasks = estimateNeuropilMasks(roiMasks, options)
 %       roiMasks = false(64,64,2);
 %       roiMasks(20:30,20:30,1) = true;
 %       roiMasks(20:30,34:44,2) = true;
-%       neuropilMasks = nansen.processing.roi.estimateNeuropilMasks( ...
+%       neuropilMasks = nansen.module.twophoton.roi.estimateNeuropilMasks( ...
 %           roiMasks,roiInd=1);
 %       imagesc(neuropilMasks + 2*any(roiMasks,3))
 %
-%   See also nansen.processing.roi.createMasks,
-%   nansen.processing.roi.prepareRoiMasks,
+%   See also nansen.module.twophoton.roi.createMasks,
+%   nansen.module.twophoton.roi.prepareRoiMasks,
 %   nansen.module.twophoton.roisignals.extractF,
 %   nansen.module.twophoton.roisignals.extract.getDefaultParameters
 
