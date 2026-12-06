@@ -4,7 +4,7 @@ function modules = listModules()
 %   each module specification file (module.nansen.json) below a
 %   +nansen/+module package folder on the MATLAB search path. MODULES has
 %   these fields:
-%       PackageName  - Package name, e.g. "nansen.module.ophys.twophoton"
+%       PackageName  - Package name, e.g. "nansen.module.twophoton"
 %       Name         - Name from the module specification file
 %       ShortName    - Last part of the package name, e.g. "twophoton"
 %       ManifestPath - Path of the dependencies.nansen.json file of the

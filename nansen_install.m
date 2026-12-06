@@ -14,7 +14,7 @@ function nansen_install(dependencyIds, options)
 %
 %   nansen_install(Modules=MODULES) also installs the dependencies of the
 %   modules in MODULES. Name a module by its package name
-%   ("nansen.module.ophys.twophoton"), by the name in its
+%   ("nansen.module.twophoton"), by the name in its
 %   module.nansen.json file ("Two Photon Imaging") or by the last part of
 %   its package name ("twophoton"). An unknown module throws an error that
 %   lists the available modules.
