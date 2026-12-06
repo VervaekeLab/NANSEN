@@ -2,7 +2,7 @@ function packageNames = resolveModuleNames(moduleNames)
 %resolveModuleNames - Convert module names to module package names
 %   packageNames = resolveModuleNames(moduleNames) returns the package
 %   name of each module in moduleNames. Name a module by its package name
-%   ("nansen.module.ophys.twophoton"), by the name in its
+%   ("nansen.module.twophoton"), by the name in its
 %   module.nansen.json file ("Two Photon Imaging") or by the last part of
 %   its package name ("twophoton"). The last two are matched without
 %   regard to letter case.

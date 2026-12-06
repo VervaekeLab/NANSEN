@@ -523,8 +523,8 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
         % Calls autodetection package from Pnevmatikakis et al (Paninski)
         % and adds detected rois to gui
 
-            import nansen.twophoton.autosegmentation.*
-            import nansen.wrapper.*
+            import nansen.module.twophoton.autosegmentation.*
+            import nansen.module.twophoton.integration.*
             global fprintf
             fprintf = @(varargin) obj.PrimaryApp.updateMessage(varargin{:});
 
@@ -550,15 +550,15 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
             switch lower(methodName)
 
                 case 'quicky'
-                    opts = nansen.wrapper.quicky.Options.convert(methodOptions);
-                    foundRois = flufinder.runAutoSegmentation(Y, opts);
+                    opts = nansen.module.twophoton.autosegmentation.flufinder.Options.convert(methodOptions);
+                    foundRois = nansen.module.twophoton.autosegmentation.flufinder.runAutoSegmentation(Y, opts);
 
                 case 'suite2p'
                     opts = suite2p.Options.convert(methodOptions);
                     tic; foundRois = suite2p.run(Y, opts); toc
 
                 case 'extract'
-                    opts = nansen.wrapper.extract.Options.convert(methodOptions);
+                    opts = nansen.module.twophoton.integration.extract.Options.convert(methodOptions);
                     tic; [foundRois, im, stat] = extract.run(Y, opts); toc
 
                 case 'cnmf'
@@ -611,14 +611,14 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
 
             switch lower(methodName)
                 case 'quicky'
-                    %h = nansen.OptionsManager('flufinder.getDefaultOptions');
-                    S = flufinder.getDefaultOptions();
+                    %h = nansen.OptionsManager('nansen.module.twophoton.autosegmentation.flufinder.getDefaultOptions');
+                    S = nansen.module.twophoton.autosegmentation.flufinder.getDefaultOptions();
 
                 case 'extract'
-                    S = nansen.wrapper.extract.Options.getDefaults();
+                    S = nansen.module.twophoton.integration.extract.Options.getDefaults();
 
                 case 'suite2p'
-                    S = nansen.twophoton.autosegmentation.suite2p.Options.getDefaultOptions;
+                    S = nansen.module.twophoton.autosegmentation.suite2p.Options.getDefaultOptions;
 
                %case 'cnmf'
 
@@ -641,7 +641,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
             Y = cast(mask, 'like', Y) .* Y; % Adapt this to virtual stack
 
             % NB: Function is missing.
-            [foundRois, im, stat] = roimanager.autosegment.autosegmentSoma(Y, mean(Y, 3));
+            [foundRois, im, stat] = nansen.module.twophoton.roi.autosegmentSoma(Y, mean(Y, 3));
 
             mask = hImageStack.getProjection('mean') == 0;
             mask = imdilate(mask, strel('disk', 5));
@@ -689,12 +689,12 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
             end
 
             % % Import functions for extracting/processing signals
-            import nansen.twophoton.roisignals.extractF
-            import nansen.twophoton.roisignals.computeDff
-            import nansen.twophoton.roisignals.deconvolveDff
+            import nansen.module.twophoton.roisignals.extractF
+            import nansen.module.twophoton.roisignals.computeDff
+            import nansen.module.twophoton.roisignals.deconvolveDff
 
             if isempty(obj.dffOptions)
-                obj.dffOptions = nansen.twophoton.roisignals.computeDff();
+                obj.dffOptions = nansen.module.twophoton.roisignals.computeDff();
             end
 
             % % Define options for what to save
@@ -717,7 +717,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
 
             % % Get signal extraction options
             if isempty(obj.signalOptions)
-                obj.signalOptions = nansen.twophoton.roisignals.extract.getDefaultParameters();
+                obj.signalOptions = nansen.module.twophoton.roisignals.extract.getDefaultParameters();
             end
 
             obj.ImviewerObj.displayMessage('Extracting signals...')
@@ -755,7 +755,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
 
             if options.deconvolveSignals
                 if isempty(obj.deconvolutionOptions)
-                    obj.deconvolutionOptions = nansen.twophoton.roisignals.getDeconvolutionParameters();
+                    obj.deconvolutionOptions = nansen.module.twophoton.roisignals.getDeconvolutionParameters();
                 end
                 obj.ImviewerObj.displayMessage('Deconvolving DFF...')
 
@@ -772,7 +772,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
         function editSignalExtractionSettings(obj)
 
             if isempty(obj.signalOptions)
-                obj.signalOptions = nansen.twophoton.roisignals.extract.getDefaultParameters();
+                obj.signalOptions = nansen.module.twophoton.roisignals.extract.getDefaultParameters();
             end
 
             obj.signalOptions = tools.editStruct(obj.signalOptions);
@@ -781,7 +781,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
 
         function editDeconvolutionSettings(obj)
             if isempty(obj.deconvolutionOptions)
-                obj.deconvolutionOptions = nansen.twophoton.roisignals.getDeconvolutionParameters();
+                obj.deconvolutionOptions = nansen.module.twophoton.roisignals.getDeconvolutionParameters();
             end
             obj.deconvolutionOptions = tools.editStruct(obj.deconvolutionOptions);
         end %?
@@ -907,7 +907,7 @@ classdef RoiManager < imviewer.ImviewerPlugin & applify.mixin.UserSettings & roi
 
         function initializeSignalArray(obj)
 
-            import nansen.roisignals.RoiSignalArray
+            import nansen.module.twophoton.roisignals.RoiSignalArray
 
             imageStack = obj.ImviewerObj.ImageStack;
 
