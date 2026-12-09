@@ -5,7 +5,8 @@ classdef {{Name}} < nansen.dataio.FileAdapter
     end
 
     properties (Constant)
-        DataType = {{DataType}}
+        DataType = "{{DataType}}"
+        Description = '{{Description}}'
     end
 
     methods (Access = protected)
