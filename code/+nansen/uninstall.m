@@ -2,14 +2,17 @@ function uninstall(options)
 %uninstall Remove dependencies installed by NANSEN
 %
 %   nansen.uninstall() removes tracked add-ons from the default add-on
-%   folder. NANSEN preferences are kept.
+%   folder. NANSEN preferences and user data are kept.
 %
 %   nansen.uninstall(Name=Value) options:
 %       AddonFolder        - Folder to uninstall from. Default: NANSEN's
 %                            default add-on folder.
 %       DeleteAddons       - Remove tracked add-on folders (default: true).
 %       DeletePreferences  - Also delete NANSEN preferences in prefdir
-%                            (default: false).
+%                            (default: false). The user data directory
+%                            of each profile, which holds its project
+%                            catalog, settings and option presets, is
+%                            kept, see nansen.userdatadir.
 %
 %   For the default folder the entire folder is removed. For a custom
 %   folder only paths tracked in the manifest are removed; the custom
