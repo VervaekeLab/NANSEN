@@ -134,7 +134,7 @@ classdef (Sealed) UserDataLayout
             end
         end
 
-        function steps = getMigrationSteps(userDataDirectory) %#ok<INUSD>
+        function steps = getMigrationSteps(userDataDirectory)
         %getMigrationSteps Steps that bring an older user data directory up to date
         %
         %   steps = getMigrationSteps(userDataDirectory) returns the steps
@@ -151,6 +151,10 @@ classdef (Sealed) UserDataLayout
         %   folder of local configurations for each project, which that
         %   method moves to local/<machine>/projects later in the same
         %   start.
+
+            arguments
+                userDataDirectory (1,1) string %#ok<INUSA>
+            end
 
             steps = struct('Version', {}, 'Description', {}, 'Apply', {});
         end
