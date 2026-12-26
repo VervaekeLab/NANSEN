@@ -1959,6 +1959,9 @@ function csvTable = tableForCsv(entries)
 %   Columns of text, numbers, logical values and dates are kept. The
 %   DataLocation column becomes one text column per data location with the
 %   path of each row's folder or file there. Other columns are left out.
+    arguments
+        entries table
+    end
 
     csvTable = table('Size', [height(entries), 0]);
     for variableName = string(entries.Properties.VariableNames)
@@ -1984,6 +1987,10 @@ function pathTable = dataLocationPaths(dataLocations)
 %   numbers of data locations. The columns are named by the data
 %   locations' Name, in the order they first occur; a row without a data
 %   location of that name has an empty path.
+    arguments
+        dataLocations {mustBeA(dataLocations, ["struct", "cell"])}
+    end
+
     numRows = size(dataLocations, 1);
     if isstruct(dataLocations)
         rows = num2cell(dataLocations, 2);
