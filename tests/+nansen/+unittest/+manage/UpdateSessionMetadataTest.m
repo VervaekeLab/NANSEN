@@ -66,6 +66,25 @@ classdef UpdateSessionMetadataTest < matlab.unittest.TestCase
             testCase.verifyEqual(failureMessage, "")
         end
 
+        function testDataLocationsStoredAsStructMatrixAreRead(testCase)
+            % nansen.manage.updateSessionDatalocations writes the data
+            % locations with replaceDataColumn, which stores them as a
+            % struct matrix with one row per session and one column per
+            % data location.
+            sessionTable = testCase.createSessionTable( ...
+                SubjectIDs={'sub-01'; 'sub-02'});
+            sessionTable.replaceDataColumn('DataLocation', sessionTable.entries.DataLocation)
+            testCase.assertClass(sessionTable.entries.DataLocation, 'struct')
+            testCase.assertSize(sessionTable.entries.DataLocation, ...
+                [numel(testCase.SessionIDs), testCase.DataLocationModel.NumDataLocations])
+
+            updatedVariableNames = nansen.manage.updateSessionMetadata( ...
+                sessionTable, testCase.DataLocationModel);
+
+            testCase.verifyEqual(sessionTable.entries.subjectID, testCase.ExpectedSubjectIDs)
+            testCase.verifyEqual(updatedVariableNames, "subjectID")
+        end
+
         function testValuesThatAgreeWithDefinitionsAreNotRewritten(testCase)
             % A time is parsed without a date, so a time in the table can
             % have any date and still agree with its definition.
