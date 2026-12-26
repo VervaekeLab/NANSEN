@@ -101,7 +101,7 @@ classdef DataLocationModelAppTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test, TestTags="Graphical")
+    methods (Test)
 
         function testValidatorErrorCancelsSave(testCase)
             testCase.editModel()
