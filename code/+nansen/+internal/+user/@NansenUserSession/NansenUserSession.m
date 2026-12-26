@@ -416,7 +416,10 @@ classdef NansenUserSession < handle
 
             lock = [];
 
-            hasLegacyFolders = any(isfolder(fullfile(preferenceDirectory, obj.USER_DATA_FOLDER_NAMES)));
+            % With the preference directory as the user data directory,
+            % the folders in it are the data in use and nothing moves
+            hasLegacyFolders = ~nansen.util.path.isSamePath(preferenceDirectory, userDataDirectory) ...
+                && any(isfolder(fullfile(preferenceDirectory, obj.USER_DATA_FOLDER_NAMES)));
             isBehind = isfolder(userDataDirectory) ...
                 && UserDataLayout.read(userDataDirectory) < UserDataLayout.CURRENT_VERSION;
 

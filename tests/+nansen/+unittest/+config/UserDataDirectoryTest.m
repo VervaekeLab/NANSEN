@@ -397,6 +397,25 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 UserDataLayout.CURRENT_VERSION)
         end
 
+        function testPreferenceDirectoryAsUserDataDoesNotWaitForTheLock(testCase)
+        % The user data folders are then in the preference directory to
+        % stay, so there is nothing to migrate
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.UserSession.CurrentUserName;
+            preferenceDirectory = NansenUserSession.getPrefdir(userName);
+
+            testCase.UserSession.setUserDataDirectory(preferenceDirectory)
+            testCase.addTeardown(@() setUserDataDirectory(NansenUserSession.instance(), ""))
+
+            lockPath = testCase.createLockFile(preferenceDirectory);
+
+            testCase.restartSession()
+
+            testCase.verifyTrue(isfile(lockPath))
+        end
+
         function testLayoutIsCheckedAgainAfterWaitingForTheLock(testCase)
         % Another MATLAB can take the directory to a later layout while
         % this session waits for the lock
@@ -513,6 +532,17 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             if isfolder(userDataDirectory); rmdir(userDataDirectory, "s"); end
             if isfolder(preferenceDirectory); rmdir(preferenceDirectory, "s"); end
+        end
+
+        function restartSession(testCase)
+        %restartSession End the session of the test profile, and start it again
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.UserSession.CurrentUserName;
+
+            NansenUserSession.instance(userName, "reset");
+            NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
         end
 
         function lockPath = createLockFile(testCase, directory)
