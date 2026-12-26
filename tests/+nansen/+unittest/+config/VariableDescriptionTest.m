@@ -34,13 +34,33 @@ classdef VariableDescriptionTest < matlab.unittest.TestCase
         end
 
         function testItemWithoutDescriptionIsInserted(testCase)
-            % Module templates are JSON files written without the field
+            % Module templates are JSON files written without the field.
+            % The model already has a variable, as a project does when a
+            % module is added to it.
             model = nansen.config.varmodel.VariableModel(testCase.FilePath);
+            existing = model.getDefaultItem('Existing');
+            existing.Description = 'Membrane potential in mV';
+            model.insertItem(existing);
             item = rmfield(model.getDefaultItem('Template'), 'Description');
 
             model.insertItem(item);
 
             testCase.verifyEqual(model.getItem('Template').Description, '')
+            testCase.verifyEqual(model.getItem('Existing').Description, 'Membrane potential in mV')
+        end
+
+        function testItemIsInsertedIntoModelLoadedWithoutDescription(testCase)
+            % A model object that was loaded before the field existed holds
+            % items without it, and gets the new class definition when
+            % the class file changes while NANSEN is open
+            model = nansen.config.varmodel.VariableModel(testCase.FilePath);
+            model.insertItem(model.getDefaultItem('Existing'));
+            model.setData(rmfield(model.Data, 'Description'))
+
+            model.insertItem(model.getDefaultItem('Second'));
+
+            testCase.verifyEqual(model.getItem('Existing').Description, '')
+            testCase.verifyEqual(model.getItem('Second').Description, '')
         end
 
         function testModelSavedWithoutDescriptionLoadsWithIt(testCase)
@@ -55,6 +75,23 @@ classdef VariableDescriptionTest < matlab.unittest.TestCase
             writelines(jsonencode(S), testCase.FilePath)
 
             reloaded = nansen.config.varmodel.VariableModel(testCase.FilePath);
+
+            testCase.verifyEqual(reloaded.getItem('Saved').Description, '')
+        end
+
+        function testMatModelSavedWithoutDescriptionLoadsWithIt(testCase)
+            % A model stored as a mat file is not conformed to the blank
+            % item when it is read, as a json model is
+            matFilePath = replace(testCase.FilePath, '.json', '.mat');
+            model = nansen.config.varmodel.VariableModel(matFilePath);
+            model.insertItem(model.getDefaultItem('Saved'));
+            model.save()
+
+            S = load(matFilePath);
+            S.Data = rmfield(S.Data, 'Description');
+            save(matFilePath, '-struct', 'S')
+
+            reloaded = nansen.config.varmodel.VariableModel(matFilePath);
 
             testCase.verifyEqual(reloaded.getItem('Saved').Description, '')
         end
