@@ -588,6 +588,10 @@ classdef ProjectManager < handle
         %
         %   changeProject(obj, name) changes the current project to project
         %   with given name
+        %
+        %   The project is opened first, which brings its folder to the
+        %   current layout. A project that can not be opened does not
+        %   become the current project, and the error says why.
 
             arguments
                 obj (1,1) nansen.config.project.ProjectManager
@@ -609,6 +613,12 @@ classdef ProjectManager < handle
                 end
             else
                 newProjectName = '';
+            end
+
+            if ~isempty(newProjectName)
+                % Opened before anything is switched, so that an error
+                % leaves the current project as it is
+                obj.getProjectObject(newProjectName);
             end
 
             oldProjectName = obj.CurrentProject;

@@ -43,6 +43,20 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir))
         end
 
+        function createProjectInNewerLayout(testCase, name)
+        %createProjectInNewerLayout Create a project, as a later version of NANSEN left it
+        %
+        %   The project is created without being selected, so that no
+        %   project object is kept for it.
+
+            import nansen.config.project.ProjectFolderLayout
+
+            projectRootDir = fullfile(testCase.RootFolder, name);
+            testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir), false)
+
+            ProjectFolderLayout.write(projectRootDir, ProjectFolderLayout.CURRENT_VERSION + 1)
+        end
+
         function folderPath = makeFolderHolding(testCase, entryName)
         %makeFolderHolding Create a folder that holds one named file
             folderPath = fullfile(testCase.RootFolder, 'occupied');
@@ -185,6 +199,16 @@ classdef CreateProjectTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
             testCase.verifyTrue(testCase.ProjectManager.containsProject('beta'))
+        end
+
+        function testProjectInNewerLayoutDoesNotBecomeCurrent(testCase)
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            testCase.verifyError(@() testCase.ProjectManager.changeProject('beta'), ...
+                'NANSEN:Project:LayoutNewer')
+
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
         end
 
         function testCreationSelectsTheNewProjectByDefault(testCase)
