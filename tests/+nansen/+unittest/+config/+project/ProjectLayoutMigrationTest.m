@@ -92,7 +92,28 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
         function testLockIsRemovedAfterwards(testCase)
             nansen.config.project.ProjectFolderLayout.migrate(testCase.ProjectFolder)
 
-            testCase.verifyFalse(isfile(fullfile(testCase.ProjectFolder, ".nansen_migration.lock")))
+            testCase.verifyFalse(isfile(testCase.getLockFilePath()))
+        end
+
+        function testLayoutIsCheckedAgainAfterWaitingForTheLock(testCase)
+        % Another MATLAB can take the folder to a later layout while this
+        % one waits for the lock
+
+            import nansen.config.project.ProjectFolderLayout
+
+            projectFolder = testCase.ProjectFolder;
+            lockPath = testCase.getLockFilePath();
+            fclose(fopen(lockPath, 'w'));
+
+            % Stands in for another MATLAB finishing its migration
+            finishLater = timer('StartDelay', 0.5, 'TimerFcn', ...
+                @(~, ~) finishMigrationToLaterLayout(projectFolder, lockPath));
+            testCase.addTeardown(@() delete(finishLater))
+            start(finishLater)
+
+            testCase.verifyError(@() ProjectFolderLayout.migrate(projectFolder), ...
+                'NANSEN:Project:LayoutNewer')
+            testCase.verifyFalse(isfile(lockPath))
         end
 
         function testCurrentVersionMatchesTheLastMigrationStep(testCase)
@@ -164,6 +185,10 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
                 nansen.config.project.Project.PROJECT_CONFIG_FILENAME);
         end
 
+        function filePath = getLockFilePath(testCase)
+            filePath = fullfile(testCase.ProjectFolder, ".nansen_migration.lock");
+        end
+
         function createFile(testCase, folderName, fileName, content)
             arguments
                 testCase
@@ -211,4 +236,13 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
             end
         end
     end
+end
+
+function finishMigrationToLaterLayout(projectFolder, lockPath)
+%finishMigrationToLaterLayout Store a later layout version, and release the lock
+
+    import nansen.config.project.ProjectFolderLayout
+
+    ProjectFolderLayout.write(projectFolder, ProjectFolderLayout.CURRENT_VERSION + 1)
+    delete(lockPath)
 end

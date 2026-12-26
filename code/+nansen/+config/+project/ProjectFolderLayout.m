@@ -149,7 +149,9 @@ classdef (Sealed) ProjectFolderLayout
 
             releaseLock = nansen.internal.migration.tryAcquireLock(projectFolder); %#ok<NASGU>
 
-            % Another MATLAB can have finished while this one waited
+            % Another MATLAB can have migrated the folder while this one
+            % waited, to this layout or to a later one
+            ProjectFolderLayout.assertSupported(projectFolder)
             storedVersion = max(ProjectFolderLayout.read(projectFolder), ProjectFolderLayout.FIRST_VERSION);
 
             nansen.internal.migration.applyMigrationSteps(storedVersion, ...
