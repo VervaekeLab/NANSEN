@@ -116,6 +116,23 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfile(lockPath))
         end
 
+        function testFailedStepLeavesTheVersionAndReleasesTheLock(testCase)
+        % A file named configurations keeps the folder from being created
+
+            import nansen.config.project.ProjectFolderLayout
+
+            testCase.assumeCaseSensitiveFileSystem()
+            testCase.createFile("Configurations", "catalog.mat")
+            writelines("not a folder", fullfile(testCase.ProjectFolder, "configurations"))
+
+            testCase.verifyError(@() ProjectFolderLayout.migrate(testCase.ProjectFolder), ...
+                'NANSEN:Migration:StepFailed')
+
+            testCase.verifyEqual(ProjectFolderLayout.read(testCase.ProjectFolder), 0)
+            testCase.verifyFalse(isfile(testCase.getLockFilePath()))
+            testCase.verifyTrue(isfile(fullfile(testCase.ProjectFolder, "Configurations", "catalog.mat")))
+        end
+
         function testCurrentVersionMatchesTheLastMigrationStep(testCase)
         % A step that is added without updating CURRENT_VERSION would never run
 
@@ -150,6 +167,21 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfolder(fullfile(testCase.ProjectFolder, "Configurations")))
         end
 
+        function testEmptyCapitalizedFolderIsRemoved(testCase)
+        % ProjectManager.getProjectCatalogPath created the folder before
+        % anything was saved in it
+
+            testCase.assumeCaseSensitiveFileSystem()
+            mkdir(fullfile(testCase.ProjectFolder, "Configurations"))
+            testCase.createFile("configurations", "model.mat")
+
+            nansen.config.project.ProjectFolderLayout.migrate(testCase.ProjectFolder)
+
+            testCase.verifyFalse(isfolder(fullfile(testCase.ProjectFolder, "Configurations")))
+            testCase.verifyEqual(testCase.listEntries(fullfile(testCase.ProjectFolder, "configurations")), ...
+                "model.mat")
+        end
+
         function testFileInBothFoldersStaysInBoth(testCase)
             testCase.assumeCaseSensitiveFileSystem()
             testCase.createFile("Configurations", "catalog.mat", "capitalized")
@@ -161,6 +193,11 @@ classdef ProjectLayoutMigrationTest < matlab.unittest.TestCase
                 fullfile(testCase.ProjectFolder, "configurations", "catalog.mat")))), "lowercase")
             testCase.verifyEqual(strtrim(string(fileread( ...
                 fullfile(testCase.ProjectFolder, "Configurations", "catalog.mat")))), "capitalized")
+
+            % The step counts as done, so the capitalized folder is not
+            % looked at again
+            testCase.verifyEqual(nansen.config.project.ProjectFolderLayout.read(testCase.ProjectFolder), ...
+                nansen.config.project.ProjectFolderLayout.CURRENT_VERSION)
         end
 
         function testCaseInsensitiveFileSystemIsLeftAsItIs(testCase)
