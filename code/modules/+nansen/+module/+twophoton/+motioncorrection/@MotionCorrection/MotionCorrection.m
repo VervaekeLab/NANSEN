@@ -9,8 +9,8 @@ classdef MotionCorrection < nansen.stack.ImageStackProcessor
 %   - nansen.stack.ImageStackProcessor : Process ImageStack in subparts
 %
 %   Known subclasses:
-%   - nansen.wrappers.normcorre.Processor : Implements the normcorre toolbox
-%   - nansen.wrappers.flowreg.Processor : Implements the flowregistration toolbox
+%   - nansen.module.twophoton.integration.normcorre.Processor : Implements the normcorre toolbox
+%   - nansen.module.twophoton.integration.flowreg.Processor : Implements the flowregistration toolbox
 %
 %  obj = obj@nansen.module.twophoton.motioncorrection.MotionCorrection(dataLocation) creates the
 %  object based on a given dataLocation. The dataLocation can be:
