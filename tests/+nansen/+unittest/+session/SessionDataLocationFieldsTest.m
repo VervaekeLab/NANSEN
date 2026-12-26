@@ -79,6 +79,38 @@ classdef SessionDataLocationFieldsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() testCase.Model.modifyDataLocation( ...
                 testCase.Item.Name, 'RootPath', testCase.Item.RootPath))
         end
+
+        function stored = makeStoredMatrix(testCase)
+        %makeStoredMatrix Stored data locations of three sessions, one row each
+        %
+        %   This is the shape of the DataLocation column of a session
+        %   table. The first data location of the second session is under
+        %   the second root path. Every other element is under the first
+        %   root path of its data location.
+            storedRow = testCase.Model.reduceDataLocationInfo(testCase.Entry.DataLocation);
+            testCase.assertSize(storedRow, [1, testCase.Model.NumDataLocations])
+
+            stored = repmat(storedRow, 3, 1);
+            stored(2, 1).RootUid = testCase.Item.RootPath(2).Key;
+        end
+
+        function verifyRootPathsOfMatrix(testCase, dataLocations)
+        %verifyRootPathsOfMatrix Verify the root path fields of makeStoredMatrix's sessions
+            firstRootPath = testCase.Item.RootPath(1).Value;
+
+            testCase.verifySize(dataLocations, [3, testCase.Model.NumDataLocations])
+            testCase.verifyEqual({dataLocations(:, 1).RootIdx}, {1, 2, 1})
+            testCase.verifyEqual({dataLocations(:, 1).RootPath}, ...
+                {firstRootPath, testCase.SecondRootPath, firstRootPath})
+            testCase.verifyEqual(dataLocations(2, 1).Diskname, 'SecondDisk')
+
+            for iDl = 2:testCase.Model.NumDataLocations
+                otherItem = testCase.Model.getItem(iDl);
+                testCase.verifyEqual({dataLocations(:, iDl).RootIdx}, {1, 1, 1})
+                testCase.verifyEqual({dataLocations(:, iDl).RootPath}, ...
+                    repmat({otherItem.RootPath(1).Value}, 1, 3))
+            end
+        end
     end
 
     methods (Test)
@@ -226,6 +258,18 @@ classdef SessionDataLocationFieldsTest < matlab.unittest.TestCase
             testCase.verifyEqual(validated(1).RootPath, testCase.SecondRootPath)
             testCase.verifyEqual(validated(1).RootIdx, 2)
             testCase.verifyEqual(validated(1).Diskname, 'SecondDisk')
+        end
+
+        function testValidatingPathsFillsEachRowOfAMatrix(testCase)
+            validated = testCase.Model.validateDataLocationPaths(testCase.makeStoredMatrix());
+
+            testCase.verifyRootPathsOfMatrix(validated)
+        end
+
+        function testExpandingFillsEachRowOfAMatrix(testCase)
+            expanded = testCase.Model.expandDataLocationInfo(testCase.makeStoredMatrix());
+
+            testCase.verifyRootPathsOfMatrix(expanded)
         end
     end
 end
