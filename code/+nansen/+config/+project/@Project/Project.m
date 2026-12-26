@@ -800,6 +800,8 @@ classdef Project < nansen.module.Module
 
     methods (Static, Hidden)
         function project = fromStruct(S)
+        %fromStruct Open the project of an entry of the project catalog
+            nansen.config.project.ProjectFolderLayout.migrate(S.Path)
             project = nansen.config.project.Project(S.Name, S.Path);
         end
 

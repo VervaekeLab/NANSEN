@@ -211,6 +211,19 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
         end
 
+        function testProjectInNewerLayoutIsRefusedByIndex(testCase)
+        % Indexing the project manager is another way to open a project
+
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            projectManager = testCase.ProjectManager;
+            isNewerProject = projectManager.ProjectNames == "beta";
+
+            testCase.verifyError(@() projectManager(isNewerProject), ...
+                'NANSEN:Project:LayoutNewer')
+        end
+
         function testCreationSelectsTheNewProjectByDefault(testCase)
             testCase.createProject('alpha');
 
