@@ -166,6 +166,12 @@ classdef NansenUserSession < handle
 
             import nansen.internal.user.UserDataLayout
 
+            % MATLAB looks for changed files when it shows the command
+            % prompt. A timer callback in a session that nobody types in
+            % reads the class files as they were at the last prompt, so
+            % the layout versions of updated code are not seen without this.
+            rehash
+
             tf = obj.hasCodeLayoutChanged() || ...
                 UserDataLayout.read(obj.getCurrentUserDataDirectory()) > obj.StartupLayoutVersion;
         end
