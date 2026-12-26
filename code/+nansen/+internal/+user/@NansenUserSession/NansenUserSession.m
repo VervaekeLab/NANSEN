@@ -245,7 +245,7 @@ classdef NansenUserSession < handle
             obj.updateUserDataRedirect(newDirectory)
             obj.storeUserDataLayoutVersion(newDirectory)
             nansen.internal.user.UserDataLayout.remove(oldDirectory)
-            obj.ProjectManager.relocate(oldDirectory, newDirectory)
+            obj.ProjectManager.relocate(oldDirectory, newDirectory, obj.USER_DATA_FOLDER_NAMES)
 
             % The old directory is the user's own when it was a chosen
             % location, or the preference directory, and either can hold
@@ -437,7 +437,10 @@ classdef NansenUserSession < handle
 
             lock = [];
 
-            hasLegacyFolders = any(isfolder(fullfile(preferenceDirectory, obj.USER_DATA_FOLDER_NAMES)));
+            % With the preference directory as the user data directory,
+            % the folders in it are the data in use and nothing moves
+            hasLegacyFolders = ~nansen.util.path.isSamePath(preferenceDirectory, userDataDirectory) ...
+                && any(isfolder(fullfile(preferenceDirectory, obj.USER_DATA_FOLDER_NAMES)));
             isBehind = isfolder(userDataDirectory) ...
                 && UserDataLayout.read(userDataDirectory) < UserDataLayout.CURRENT_VERSION;
 
@@ -449,10 +452,15 @@ classdef NansenUserSession < handle
         function applyUserDataMigrationSteps(obj, userDataDirectory)
         %applyUserDataMigrationSteps Bring a user data directory to the current layout
         %
-        %   A directory without a version file holds the first layout,
-        %   because the move out of the preference directory produces it.
-        %   An error from a step stops the session, since this code can not
-        %   work with a directory in an older layout.
+        %   A directory that exists without a version file holds the first
+        %   layout, because the move out of the preference directory
+        %   produces it. An error from a step stops the session, since this
+        %   code can not work with a directory in an older layout.
+        %
+        %   A directory that does not exist is created and given the
+        %   current version, because everything this session saves there
+        %   is in the current layout. Without the version, the next start
+        %   would take the directory for one in the first layout.
         %
         %   See also nansen.internal.migration.applyMigrationSteps
 
@@ -463,26 +471,40 @@ classdef NansenUserSession < handle
 
                 nansen.internal.migration.applyMigrationSteps(storedVersion, ...
                     UserDataLayout.getMigrationSteps(userDataDirectory), ...
-                    @(layoutVersion) UserDataLayout.write(userDataDirectory, layoutVersion))
+                    @(layoutVersion) obj.storeUserDataLayoutVersion(userDataDirectory, layoutVersion))
+            else
+                % With outputs, mkdir reports a failure instead of throwing.
+                % The directory is then created by the first save.
+                [~, ~] = mkdir(userDataDirectory);
             end
 
             obj.storeUserDataLayoutVersion(userDataDirectory)
         end
 
-        function storeUserDataLayoutVersion(~, userDataDirectory)
+        function storeUserDataLayoutVersion(obj, userDataDirectory, layoutVersion)
         %storeUserDataLayoutVersion Record the layout of a user data directory
         %
-        %   A directory that nothing has created yet is not created for
-        %   this, and a version written by newer code is left alone. A
-        %   failure is reported, so that it does not stop the session.
+        %   storeUserDataLayoutVersion(obj, userDataDirectory) records the
+        %   current version, and storeUserDataLayoutVersion(obj, ...
+        %   userDataDirectory, layoutVersion) records layoutVersion.
+        %
+        %   A directory that does not exist is not created for this, and a
+        %   later version that the directory holds is left alone. A failure
+        %   is reported, so that it does not stop the session.
+
+            arguments
+                obj (1,1) nansen.internal.user.NansenUserSession %#ok<INUSA>
+                userDataDirectory (1,1) string
+                layoutVersion (1,1) double = nansen.internal.user.UserDataLayout.CURRENT_VERSION
+            end
 
             import nansen.internal.user.UserDataLayout
 
             if ~isfolder(userDataDirectory); return; end
-            if UserDataLayout.read(userDataDirectory) >= UserDataLayout.CURRENT_VERSION; return; end
+            if UserDataLayout.read(userDataDirectory) >= layoutVersion; return; end
 
             try
-                UserDataLayout.write(userDataDirectory)
+                UserDataLayout.write(userDataDirectory, layoutVersion)
             catch ME
                 warning('NANSEN:UserSession:UserDataLayoutNotStored', ...
                     'NANSEN could not store its data layout version in "%s".\nReason: %s', ...
@@ -577,6 +599,19 @@ classdef NansenUserSession < handle
 
             tf = strlength(obj.Preferences.UserDataDirectory) == 0 ...
                 && isempty(obj.RedirectedDirectory) && strlength(namedDirectory) > 0;
+        end
+
+        function tf = isUserDataPreferenceBroken(obj)
+        %isUserDataPreferenceBroken Check for a preference that names no existing folder
+        %
+        %   True when the UserDataDirectory preference of this release
+        %   names a directory that is not an existing folder, for example
+        %   on a drive that is not connected, or one that another MATLAB
+        %   release has moved the data out of.
+
+            preferenceValue = obj.Preferences.UserDataDirectory;
+
+            tf = strlength(preferenceValue) > 0 && ~isfolder(preferenceValue);
         end
     end
 
@@ -705,10 +740,18 @@ classdef NansenUserSession < handle
             userDataDirectory = obj.getCurrentUserDataDirectory();
 
             [isRedirectBroken, redirectFilePath, namedDirectory] = obj.isUserDataRedirectBroken();
+            isPreferenceBroken = obj.isUserDataPreferenceBroken();
 
-            if ~isRedirectBroken
+            % The data did not reach a directory that is not available
+            isDirectoryAvailable = ~isRedirectBroken && ~isPreferenceBroken;
+
+            if isDirectoryAvailable
                 % Released when this method returns, also on an error
                 migrationLock = obj.lockIfMigrationIsNeeded(preferenceDirectory, userDataDirectory); %#ok<NASGU>
+
+                % Another MATLAB can have taken the directory to a later
+                % layout while this one waited for the lock
+                nansen.internal.user.UserDataLayout.assertSupported(userDataDirectory)
             end
 
             if isRedirectBroken
@@ -722,6 +765,18 @@ classdef NansenUserSession < handle
                      'directory. Make the folder available, for example by ' ...
                      'connecting the drive that holds it, and start NANSEN again.'], ...
                     redirectFilePath, namedDirectory, userDataDirectory)
+
+            elseif isPreferenceBroken
+                % As above: what is in the preference directory belongs
+                % with the data in the named directory
+                warning('NANSEN:UserSession:UserDataDirectoryUnavailable', ...
+                    ['The UserDataDirectory preference names "%s" as the NANSEN ' ...
+                     'user data directory, but that is not an existing folder. ' ...
+                     'NANSEN starts without the project catalog and the settings ' ...
+                     'kept there, and moves nothing out of MATLAB''s preference ' ...
+                     'directory. Make the folder available, for example by ' ...
+                     'connecting the drive that holds it, and start NANSEN again.'], ...
+                    userDataDirectory)
 
             elseif ~nansen.util.path.isSamePath(preferenceDirectory, userDataDirectory)
                 % The user can have chosen the preference directory as the
@@ -744,7 +799,7 @@ classdef NansenUserSession < handle
             end
 
             % Not done when the data did not reach this directory
-            if ~isRedirectBroken && isempty(obj.UserDataDirectoryOverride)
+            if isDirectoryAvailable && isempty(obj.UserDataDirectoryOverride)
                 obj.applyUserDataMigrationSteps(userDataDirectory)
             end
         end
@@ -801,15 +856,16 @@ classdef NansenUserSession < handle
                 nansen.config.project.ProjectManager.getCatalogDirectory(userDataDirectory));
 
             if ismember(catalogFolderName, result.MovedFolderNames)
-                obj.repointMigratedProjectPaths(preferenceDirectory, userDataDirectory)
+                obj.repointMigratedProjectPaths( ...
+                    preferenceDirectory, userDataDirectory, result.MovedFolderNames)
             end
 
-            if isempty(result.RenamedFolderNames)
+            if ~isempty(result.RenamedFolderNames)
+                obj.warnUserDataSetAside(result, userDataDirectory, catalogFolderName)
+            elseif ~isempty(result.MovedFolderNames)
                 fprintf(['NANSEN''s project catalog and configurations were moved out ' ...
                     'of MATLAB''s preference directory to "%s", so that they are kept ' ...
                     'when MATLAB is upgraded.\n'], userDataDirectory)
-            else
-                obj.warnUserDataSetAside(result, userDataDirectory, catalogFolderName)
             end
 
             if ~isempty(result.LeftoverFolderPaths)
@@ -853,12 +909,13 @@ classdef NansenUserSession < handle
             warning('NANSEN:UserSession:UserDataSetAside', '%s', message)
         end
 
-        function repointMigratedProjectPaths(~, oldDirectory, newDirectory)
+        function repointMigratedProjectPaths(~, oldDirectory, newDirectory, movedFolderNames)
         %repointMigratedProjectPaths Update project paths that moved along
         %
         %   An older installation can keep project folders inside the
-        %   preference directory. The project manager does not exist yet at
-        %   this point, so the catalog is updated on file.
+        %   folders that moved out of the preference directory. The project
+        %   manager does not exist yet at this point, so the catalog is
+        %   updated on file.
 
             catalogPath = nansen.config.project.ProjectManager.getCatalogPath(newDirectory);
             if ~isfile(catalogPath); return; end
@@ -867,7 +924,7 @@ classdef NansenUserSession < handle
 
             [S.projectCatalog, wasChanged] = ...
                 nansen.config.project.ProjectManager.repointProjectPaths( ...
-                    S.projectCatalog, oldDirectory, newDirectory);
+                    S.projectCatalog, oldDirectory, newDirectory, movedFolderNames);
 
             if wasChanged
                 save(catalogPath, '-struct', 'S')

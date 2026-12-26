@@ -6,7 +6,9 @@ classdef (Sealed) ProjectFolderLayout
 %   to getMigrationSteps and sets CURRENT_VERSION to its Version.
 %
 %   The version is stored in the LayoutVersion field of project.nansen.json.
-%   A project whose file has no such field holds FIRST_VERSION.
+%   A project is created with CURRENT_VERSION. A project whose file has no
+%   such field was created before the field existed, and holds
+%   FIRST_VERSION.
 %
 %   A project is brought up to date when a session first opens it, and not
 %   when the session starts, because a project folder can be on a drive
@@ -115,9 +117,16 @@ classdef (Sealed) ProjectFolderLayout
         %   layout. A step runs again when its version could not be stored,
         %   so a second run must do nothing.
 
+            arguments
+                projectFolder (1,1) string
+            end
+
+            description = sprintf( ...
+                'move the Configurations folder into configurations in "%s"', projectFolder);
+
             steps = struct( ...
                 'Version', {2}, ...
-                'Description', {'move the Configurations folder into configurations'}, ...
+                'Description', {description}, ...
                 'Apply', {@() moveCapitalizedConfigurationFolder(projectFolder)} );
         end
 
@@ -147,7 +156,9 @@ classdef (Sealed) ProjectFolderLayout
 
             releaseLock = nansen.internal.migration.tryAcquireLock(projectFolder); %#ok<NASGU>
 
-            % Another MATLAB can have finished while this one waited
+            % Another MATLAB can have migrated the folder while this one
+            % waited, to this layout or to a later one
+            ProjectFolderLayout.assertSupported(projectFolder)
             storedVersion = max(ProjectFolderLayout.read(projectFolder), ProjectFolderLayout.FIRST_VERSION);
 
             nansen.internal.migration.applyMigrationSteps(storedVersion, ...

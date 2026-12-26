@@ -24,14 +24,14 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.RootFolder = string(fixture.Folder);
 
             % The project manager is a singleton, so it is reset onto a
-            % temporary preference directory for the duration of a test and
+            % temporary user data directory for the duration of a test and
             % put back afterwards. Without this the tests would create
             % projects in the catalog of whoever runs them.
             testCase.ProjectManager = ...
                 nansen.config.project.ProjectManager.instance(fixture.Folder, 'reset');
 
             testCase.addTeardown(@() ...
-                nansen.config.project.ProjectManager.instance(nansen.prefdir, 'reset'));
+                nansen.config.project.ProjectManager.instance(nansen.userdatadir(), 'reset'));
         end
     end
 
@@ -41,6 +41,20 @@ classdef CreateProjectTest < matlab.unittest.TestCase
         %createProject Create a project that is expected to succeed
             projectRootDir = fullfile(testCase.RootFolder, name);
             testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir))
+        end
+
+        function createProjectInNewerLayout(testCase, name)
+        %createProjectInNewerLayout Create a project, as a later version of NANSEN left it
+        %
+        %   The project is created without being selected, so that no
+        %   project object is kept for it.
+
+            import nansen.config.project.ProjectFolderLayout
+
+            projectRootDir = fullfile(testCase.RootFolder, name);
+            testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir), false)
+
+            ProjectFolderLayout.write(projectRootDir, ProjectFolderLayout.CURRENT_VERSION + 1)
         end
 
         function folderPath = makeFolderHolding(testCase, entryName)
@@ -185,6 +199,43 @@ classdef CreateProjectTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
             testCase.verifyTrue(testCase.ProjectManager.containsProject('beta'))
+        end
+
+        function testCreatedProjectHoldsTheCurrentLayoutVersion(testCase)
+        % Created without being opened, so that opening can not store it
+
+            import nansen.config.project.ProjectFolderLayout
+
+            testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+
+            testCase.ProjectManager.createProject('beta', 'A project', char(projectRootDir), false)
+
+            testCase.verifyEqual(ProjectFolderLayout.read(projectRootDir), ...
+                ProjectFolderLayout.CURRENT_VERSION)
+        end
+
+        function testProjectInNewerLayoutDoesNotBecomeCurrent(testCase)
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            testCase.verifyError(@() testCase.ProjectManager.changeProject('beta'), ...
+                'NANSEN:Project:LayoutNewer')
+
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
+        end
+
+        function testProjectInNewerLayoutIsRefusedByIndex(testCase)
+        % Indexing the project manager is another way to open a project
+
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            projectManager = testCase.ProjectManager;
+            isNewerProject = projectManager.ProjectNames == "beta";
+
+            testCase.verifyError(@() projectManager(isNewerProject), ...
+                'NANSEN:Project:LayoutNewer')
         end
 
         function testCreationSelectsTheNewProjectByDefault(testCase)

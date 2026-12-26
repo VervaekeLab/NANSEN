@@ -9,7 +9,6 @@ classdef ProjectFolderLayoutTest < matlab.unittest.TestCase
 %       runtests('nansen.unittest.config.project.ProjectFolderLayoutTest')
 
     properties (TestParameter)
-        MetaTableKeyword = {'MetaTableCatalog', 'MetaTable'}
         ConfigurationKeyword = {'FilePathSettings', 'DataLocationSettings', ...
             'DataLocationCatalog', 'PipelineAssignmentModel'}
     end
@@ -29,14 +28,24 @@ classdef ProjectFolderLayoutTest < matlab.unittest.TestCase
 
     methods (Test)
 
-        function testMetaTablePathsFollowTheLayout(testCase, MetaTableKeyword)
+        function testMetaTableFolderFollowsTheLayout(testCase)
             import nansen.config.project.Project
 
-            pathStr = nansen.config.project.ProjectManager.getProjectSubPath( ...
-                MetaTableKeyword, char(testCase.ProjectFolder));
+            folderPath = nansen.config.project.ProjectManager.getProjectSubPath( ...
+                'MetaTable', char(testCase.ProjectFolder));
 
-            expectedFolder = fullfile(testCase.ProjectFolder, Project.METATABLE_FOLDER_NAME);
-            testCase.verifyTrue(startsWith(string(pathStr), expectedFolder))
+            testCase.verifyEqual(string(folderPath), ...
+                fullfile(testCase.ProjectFolder, Project.METATABLE_FOLDER_NAME))
+        end
+
+        function testMetaTableCatalogPathFollowsTheLayout(testCase)
+            import nansen.config.project.Project
+
+            filePath = nansen.config.project.ProjectManager.getProjectSubPath( ...
+                'MetaTableCatalog', char(testCase.ProjectFolder));
+
+            testCase.verifyEqual(string(fileparts(filePath)), ...
+                fullfile(testCase.ProjectFolder, Project.METATABLE_FOLDER_NAME))
         end
 
         function testConfigurationPathsFollowTheLayout(testCase, ConfigurationKeyword)

@@ -15,7 +15,9 @@ function applyMigrationSteps(storedVersion, steps, recordVersion)
 %       Apply       - handle to a function without inputs that does the work
 %
 %   A step must leave the data as it found it when it fails, and it must
-%   tolerate a folder or file that it would change being absent.
+%   tolerate a folder or file that it would change being absent. A step
+%   whose version recordVersion could not store runs again at the next
+%   call, so a step that runs a second time must change nothing.
 %
 %   Throws:
 %       NANSEN:Migration:InvalidSteps - the versions of steps are not

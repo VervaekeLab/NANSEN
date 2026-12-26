@@ -14,6 +14,9 @@ classdef PreferencesTest < matlab.unittest.TestCase
 
         % PreferenceDirectory - Folder holding the profile's preference file
         PreferenceDirectory (1,1) string
+
+        % UserDataDirectory - Folder that a session of the profile creates
+        UserDataDirectory (1,1) string
     end
 
     methods (TestMethodSetup)
@@ -24,6 +27,8 @@ classdef PreferencesTest < matlab.unittest.TestCase
             testCase.ProfileName = sprintf("test_%s", nansen.util.getuuid());
             testCase.PreferenceDirectory = ...
                 NansenUserSession.getPrefdir(testCase.ProfileName);
+            testCase.UserDataDirectory = ...
+                NansenUserSession.getDefaultUserDataDirectory(testCase.ProfileName);
             testCase.addTeardown(@() testCase.deleteProfile())
         end
     end
@@ -87,6 +92,9 @@ classdef PreferencesTest < matlab.unittest.TestCase
             NansenUserSession.instance(testCase.ProfileName, "reset");
             if isfolder(testCase.PreferenceDirectory)
                 rmdir(testCase.PreferenceDirectory, "s")
+            end
+            if isfolder(testCase.UserDataDirectory)
+                rmdir(testCase.UserDataDirectory, "s")
             end
         end
     end
