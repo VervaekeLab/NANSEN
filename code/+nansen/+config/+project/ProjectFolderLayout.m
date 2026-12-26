@@ -117,6 +117,10 @@ classdef (Sealed) ProjectFolderLayout
         %   layout. A step runs again when its version could not be stored,
         %   so a second run must do nothing.
 
+            arguments
+                projectFolder (1,1) string
+            end
+
             description = sprintf( ...
                 'move the Configurations folder into configurations in "%s"', projectFolder);
 
