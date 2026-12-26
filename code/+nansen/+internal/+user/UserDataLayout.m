@@ -6,9 +6,9 @@ classdef (Sealed) UserDataLayout
 %   a step to getMigrationSteps and sets CURRENT_VERSION to its Version.
 %
 %   A session stores the version in the file user_data_layout_version.txt
-%   in the user data directory once it has moved the data there. The file
-%   holds the number on its first line. A directory without the file has
-%   not been set up by a session.
+%   in the user data directory when it creates the directory, and once it
+%   has moved the data there. The file holds the number on its first line.
+%   A directory without the file has not been set up by a session.
 %
 %   A running session compares CURRENT_VERSION with the value it started
 %   with. They differ when the code was updated while the session was
@@ -31,8 +31,9 @@ classdef (Sealed) UserDataLayout
         FILENAME = "user_data_layout_version.txt"
 
         % FIRST_VERSION - Layout that moving the data out of MATLAB's
-        % preference directory produces. A directory without a version file
-        % holds this layout.
+        % preference directory produces. A directory that a session finds
+        % without a version file holds this layout, because a session
+        % stores CURRENT_VERSION in a directory that it creates.
         FIRST_VERSION = 1
 
         CURRENT_VERSION = 1
@@ -133,7 +134,7 @@ classdef (Sealed) UserDataLayout
             end
         end
 
-        function steps = getMigrationSteps(userDataDirectory) %#ok<INUSD>
+        function steps = getMigrationSteps(userDataDirectory)
         %getMigrationSteps Steps that bring an older user data directory up to date
         %
         %   steps = getMigrationSteps(userDataDirectory) returns the steps
@@ -141,6 +142,19 @@ classdef (Sealed) UserDataLayout
         %   nansen.internal.migration.applyMigrationSteps takes. The first
         %   step has Version FIRST_VERSION + 1, and the last one has
         %   Version CURRENT_VERSION.
+        %
+        %   A session runs the steps when it starts, after it has moved the
+        %   user data folders out of the preference directory and after
+        %   nansen.internal.user.moveMachineLocalSettings, and before
+        %   ProjectManager.migrateLocalProjectFolders. The projects folder
+        %   of a directory at FIRST_VERSION can therefore still hold one
+        %   folder of local configurations for each project, which that
+        %   method moves to local/<machine>/projects later in the same
+        %   start.
+
+            arguments
+                userDataDirectory (1,1) string %#ok<INUSA>
+            end
 
             steps = struct('Version', {}, 'Description', {}, 'Apply', {});
         end

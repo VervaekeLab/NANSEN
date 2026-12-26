@@ -1,8 +1,8 @@
 classdef UserSettings < applify.mixin.UserSettings
 %nansen.mixin.UserSettings Subclass the applify.mixin.UserSettings to redefine
 %   the default saving policy for settings files. Settings will be saved to
-%   the nansen _userdata folder instead of being saved locally next the
-%   owning class file definition.
+%   the settings folder of the NANSEN user data directory instead of being
+%   saved locally next the owning class file definition.
 %
 %   Any class that inherits this class must implement the following:
 %     * Properties:     USE_DEFAULT_SETTINGS, DEFAULT_SETTINGS (Constant, Hidden)
