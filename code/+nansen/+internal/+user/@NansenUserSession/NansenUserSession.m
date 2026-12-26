@@ -730,6 +730,10 @@ classdef NansenUserSession < handle
             if isDirectoryAvailable
                 % Released when this method returns, also on an error
                 migrationLock = obj.lockIfMigrationIsNeeded(preferenceDirectory, userDataDirectory); %#ok<NASGU>
+
+                % Another MATLAB can have taken the directory to a later
+                % layout while this one waited for the lock
+                nansen.internal.user.UserDataLayout.assertSupported(userDataDirectory)
             end
 
             if isRedirectBroken
