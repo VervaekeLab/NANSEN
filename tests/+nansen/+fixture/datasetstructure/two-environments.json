@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "1.0.0",
+  "entityTypes": [
+    {
+      "name": "subject",
+      "identifierRef": "subject_id"
+    },
+    {
+      "name": "session",
+      "identifierRef": "session_id"
+    }
+  ],
+  "entityRelationships": [
+    {
+      "sourceEntity": "subject",
+      "targetEntity": "session",
+      "relationType": "oneToMany",
+      "relationName": "hasSessions"
+    }
+  ],
+  "metadataDefinitions": {
+    "subject_id": {
+      "name": "subject_id",
+      "dataType": "string",
+      "ofEntity": "subject"
+    },
+    "session_id": {
+      "name": "session_id",
+      "dataType": "string",
+      "ofEntity": "session"
+    }
+  },
+  "dataLocations": [
+    {
+      "identifier": "raw",
+      "displayName": "Raw two-photon data",
+      "dataCategory": "raw",
+      "access": "read",
+      "sourceType": "filesystem",
+      "filesystemSource": {
+        "rootStoragePaths": [
+          {
+            "identifier": "lab-windows",
+            "path": "D:\\Data\\TwoPhoton",
+            "volumeName": "DATA",
+            "storageType": "local",
+            "environment": "windows-lab"
+          },
+          {
+            "identifier": "analysis-mac-mirror",
+            "path": "/Volumes/MIRROR/TwoPhoton",
+            "volumeName": "MIRROR",
+            "storageType": "external",
+            "environment": "mac-analysis",
+            "priority": 2
+          },
+          {
+            "identifier": "analysis-mac",
+            "path": "/Volumes/DATA/TwoPhoton",
+            "volumeName": "DATA",
+            "storageType": "external",
+            "environment": "mac-analysis",
+            "priority": 1
+          }
+        ],
+        "entityLayout": [
+          {
+            "name": "sessions",
+            "entityType": "session",
+            "matchPattern": "^m\\d{3}-\\d{8}-\\d{3}$",
+            "filePatterns": [
+              {
+                "name": "acquisition_config",
+                "pattern": "\\.ini$",
+                "cardinality": "one"
+              }
+            ]
+          }
+        ],
+        "metadataMapping": [
+          {
+            "metadataRef": "session_id",
+            "extraction": {
+              "method": "substring",
+              "pattern": ":",
+              "entityLayoutLevel": "sessions"
+            }
+          },
+          {
+            "metadataRef": "subject_id",
+            "extraction": {
+              "method": "regex",
+              "pattern": "^(m\\d{3})-",
+              "entityLayoutLevel": "sessions"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "identifier": "processed",
+      "displayName": "Processed two-photon data",
+      "dataCategory": "processed",
+      "access": "readwrite",
+      "sourceType": "filesystem",
+      "derivedFrom": ["raw"],
+      "filesystemSource": {
+        "rootStoragePaths": [
+          {
+            "identifier": "analysis-mac",
+            "path": "/Volumes/DATA/Processed/TwoPhoton",
+            "volumeName": "DATA",
+            "storageType": "external",
+            "environment": "mac-analysis"
+          }
+        ],
+        "entityLayout": [
+          {
+            "name": "sessions",
+            "entityType": "session",
+            "matchPattern": "^m\\d{3}-\\d{8}-\\d{3}$",
+            "filePatterns": [
+              {
+                "name": "processing_log",
+                "pattern": "^{session_id}_processing\\.log$",
+                "cardinality": "one"
+              }
+            ]
+          }
+        ],
+        "metadataMapping": [
+          {
+            "metadataRef": "session_id",
+            "extraction": {
+              "method": "substring",
+              "pattern": ":",
+              "entityLayoutLevel": "sessions"
+            }
+          },
+          {
+            "metadataRef": "subject_id",
+            "extraction": {
+              "method": "regex",
+              "pattern": "^(m\\d{3})-",
+              "entityLayoutLevel": "sessions"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "preferences": {
+    "defaultDataLocationIdentifier": "processed",
+    "environmentIdentifier": "mac-analysis"
+  }
+}
