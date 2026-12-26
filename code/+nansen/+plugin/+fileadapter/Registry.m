@@ -18,6 +18,10 @@ classdef Registry < nansen.plugin.base.Registry
 %   only decides which adapter is kept when two sources have an adapter
 %   with the same name.
 %
+%   list and get look for changed adapter files at most once per second:
+%   they list the files of each source again, and scan the sources when a
+%   file was added, removed or modified since the last scan.
+%
 %   Fields per entry:
 %       FileAdapterName     - Class name (string)
 %       FunctionName        - Full MATLAB function/package name (string)
@@ -26,6 +30,22 @@ classdef Registry < nansen.plugin.base.Registry
 %       IsDynamic           - true for sidecar-based, false for class-based
 %
 %   See also: nansen.plugin.base.Registry, nansen.dataio.listFileAdapters
+
+    properties (Constant, Access = private)
+        % FileCheckInterval - Shortest time in seconds between two checks
+        % of the sources for changed adapter files.
+        FileCheckInterval = 1
+    end
+
+    properties (Access = private)
+        % ScannedSources - Source folders of the last scan, each with the
+        % adapter files that were found in it (as returned by dir).
+        ScannedSources (1,:) struct = struct('path', {}, 'files', {})
+
+        % LastFileCheckTime - Time (from tic) of the last scan or the last
+        % check for changed adapter files, whichever is latest.
+        LastFileCheckTime (1,1) uint64 = 0
+    end
 
     methods % Public list extension
         function entries = list(obj, fileExtension)
@@ -39,6 +59,7 @@ classdef Registry < nansen.plugin.base.Registry
                 obj
                 fileExtension (1,1) string = ""
             end
+            obj.markStaleIfFilesChanged()
             entries = list@nansen.plugin.base.Registry(obj);
 
             if isempty(entries)
@@ -54,6 +75,21 @@ classdef Registry < nansen.plugin.base.Registry
             matchFcn = @(extList) any(contains(extList, ext, "IgnoreCase", true));
             keep = arrayfun(@(s) matchFcn(s.SupportedFileTypes), entries);
             entries = entries(keep);
+        end
+
+        function entry = get(obj, id)
+        %get Return the adapter with the given name, or empty struct if not found.
+            obj.markStaleIfFilesChanged()
+            entry = get@nansen.plugin.base.Registry(obj, id);
+        end
+
+        function reconcile(obj)
+        %reconcile Scan all sources and record the adapter files of each.
+        %
+        %   See also nansen.plugin.base.Registry/reconcile
+            obj.ScannedSources = struct('path', {}, 'files', {});
+            obj.LastFileCheckTime = tic();
+            reconcile@nansen.plugin.base.Registry(obj)
         end
     end
 
@@ -76,17 +112,8 @@ classdef Registry < nansen.plugin.base.Registry
                 'DataType',   {}, ...
                 'IsDynamic',  {});
 
-            fileadapterRoot = fullfile(sourcePath, '+fileadapter');
-            if ~isfolder(fileadapterRoot)
-                entries = emptyEntry;
-                return
-            end
-
-            mFiles    = nansen.module.Module.listMFiles( ...
-                fileadapterRoot, ["read.m", "write.m", "view.m"]);
-            jsonFiles = nansen.module.Module.listJsonFiles( ...
-                fileadapterRoot, 'fileadapter');
-            fileList  = [mFiles; jsonFiles];
+            fileList = obj.listAdapterFiles(sourcePath);
+            obj.ScannedSources(end+1) = struct('path', sourcePath, 'files', fileList);
 
             if isempty(fileList)
                 entries = emptyEntry;
@@ -104,6 +131,44 @@ classdef Registry < nansen.plugin.base.Registry
     end
 
     methods (Access = private)
+        function fileList = listAdapterFiles(~, sourcePath)
+        %listAdapterFiles List the adapter files in the +fileadapter/ subfolder of a source.
+        %
+        %   fileList is a struct array as returned by dir. It is empty if
+        %   the source has no +fileadapter/ subfolder.
+            fileadapterRoot = fullfile(sourcePath, '+fileadapter');
+            if ~isfolder(fileadapterRoot)
+                fileList = [];
+                return
+            end
+
+            mFiles    = nansen.module.Module.listMFiles( ...
+                fileadapterRoot, ["read.m", "write.m", "view.m"]);
+            jsonFiles = nansen.module.Module.listJsonFiles( ...
+                fileadapterRoot, 'fileadapter');
+            fileList  = [mFiles; jsonFiles];
+        end
+
+        function markStaleIfFilesChanged(obj)
+        %markStaleIfFilesChanged Mark the registry stale if adapter files changed since the last scan.
+        %
+        %   Listing the files reads the folder tree of every source, so it
+        %   is done at most once per FileCheckInterval.
+            if obj.IsStale || toc(obj.LastFileCheckTime) <= obj.FileCheckInterval
+                return
+            end
+            obj.LastFileCheckTime = tic();
+
+            for i = 1:numel(obj.ScannedSources)
+                scannedFiles = obj.ScannedSources(i).files;
+                currentFiles = obj.listAdapterFiles(obj.ScannedSources(i).path);
+                if nansen.module.Module.isFileListModified(scannedFiles, currentFiles)
+                    obj.markStale()
+                    return
+                end
+            end
+        end
+
         function entries = sortForListing(~, entries)
         %sortForListing Order entries with sidecar-based adapters first, each kind by name.
             [~, nameOrder] = sort([entries.FileAdapterName]);

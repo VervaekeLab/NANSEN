@@ -4,11 +4,19 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
 %   Each test writes its sources to a temporary folder, so no Project
 %   object is needed. The tests cover discovery of sidecar-based adapters
 %   and of a class-based adapter, filtering by file extension, precedence
-%   between sources, the order of the list, and the char and cell fields that
+%   between sources, the order of the list, the detection of changed
+%   adapter files, and the char and cell fields that
 %   nansen.dataio.listFileAdapters returns. listFileAdapters is given a
 %   struct with a FileAdapterRegistry field in place of a project.
 %
 %   The deprecation tests use the core module.
+
+    properties (Constant)
+        % FileCheckWait - Seconds to wait before the registry lists the
+        % adapter files again. The registry checks at most once per second,
+        % and the modification time of a file has a resolution of one second.
+        FileCheckWait = 1.1
+    end
 
     properties
         TempDir (1,1) string
@@ -180,6 +188,64 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
             testCase.verifyEqual(fileAdapterList(1).FileAdapterName, 'MikeSidecar')
         end
 
+        function testNewAdapterFileIsFoundWithoutMarkStale(testCase)
+        %testNewAdapterFileIsFoundWithoutMarkStale A file added after the scan is listed
+        %
+        %   One source has an adapter at the first scan, the other has no
+        %   +fileadapter/ folder yet.
+            reg = nansen.plugin.fileadapter.Registry();
+            sourceA = testCase.makeSidecarSource('A', 'AdapterA', 'txt');
+            sourceB = fullfile(testCase.TempDir, 'B');
+            mkdir(sourceB)
+            reg.pinTop("src-a", sourceA);
+            reg.pinBottom("src-b", sourceB);
+            testCase.verifyEqual([reg.list().FileAdapterName], "AdapterA")
+
+            testCase.makeSidecarSourceInDir(sourceA, 'AdapterA2', 'csv');
+            testCase.makeSidecarSourceInDir(sourceB, 'AdapterB', 'tsv');
+            pause(testCase.FileCheckWait)
+
+            testCase.verifyNotEmpty(reg.get("AdapterB"))
+            testCase.verifyEqual([reg.list().FileAdapterName], ...
+                ["AdapterA", "AdapterA2", "AdapterB"])
+        end
+
+        function testModifiedAdapterFileIsScannedAgain(testCase)
+        %testModifiedAdapterFileIsScannedAgain A sidecar edited after the scan is read again
+            reg = nansen.plugin.fileadapter.Registry();
+            srcDir = testCase.makeSidecarSource('src', 'EditedAdapter', 'txt');
+            reg.pinTop("src", srcDir);
+            testCase.verifyNumElements(reg.list("txt"), 1)
+
+            pause(testCase.FileCheckWait)
+            testCase.makeSidecarSourceInDir(srcDir, 'EditedAdapter', 'csv');
+
+            testCase.verifyEmpty(reg.list("txt"))
+            testCase.verifyNumElements(reg.list("csv"), 1)
+        end
+
+        function testUnchangedAdapterFilesAreNotScannedAgain(testCase)
+        %testUnchangedAdapterFilesAreNotScannedAgain Listing the files again starts no scan
+            reg = nansen.plugin.fileadapter.Registry();
+            sourceA = testCase.makeSidecarSource('A', 'AdapterA', 'txt');
+            sourceB = fullfile(testCase.TempDir, 'B');
+            mkdir(sourceB)
+            reg.pinTop("src-a", sourceA);
+            reg.pinBottom("src-b", sourceB);
+
+            reconciledCount = 0;
+            addlistener(reg, 'PluginRegistryReconciled', @(~,~) incr());
+
+            reg.list();
+            pause(testCase.FileCheckWait)
+            reg.list();
+            testCase.verifyEqual(reconciledCount, 1)
+
+            function incr()
+                reconciledCount = reconciledCount + 1;
+            end
+        end
+
         function testListFileAdaptersReturnsCharAndCellFields(testCase)
         %testListFileAdaptersReturnsCharAndCellFields Text fields are char and file types a cell
         %
@@ -292,7 +358,9 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
         %   has a "_type" field and lists each file type with a leading
         %   dot, matching the format the parser expects.
             faDir = fullfile(srcDir, '+fileadapter', ['+', adapterName]);
-            mkdir(faDir)
+            if ~isfolder(faDir)
+                mkdir(faDir)
+            end
 
             fileTypeList = strjoin("""." + string(extensions) + """", ", ");
 
