@@ -207,6 +207,23 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(includedModules == testCase.TwoPhotonModuleName))
         end
 
+        function testUpgradeFailsWhenNewCatalogStays(testCase)
+        %testUpgradeFailsWhenNewCatalogStays A catalog that stays would be loaded
+        %
+        %   delete warns and returns when it can not remove a file, as for
+        %   a file that another program holds open on Windows. The stand-in
+        %   for delete leaves the new data location catalog in place.
+
+            [~, projectFolder] = testCase.createUpgradableProject();
+            testCase.stubDeleteOfFile("datalocation_settings.json")
+
+            exception = testCase.captureUpgradeError(projectFolder);
+
+            testCase.verifyEqual(string(exception.identifier), ...
+                "NANSEN:ProjectManager:CatalogNotReplaced")
+            testCase.verifyTrue(testCase.hasOldLayout(projectFolder))
+        end
+
         function testNewCatalogStaysWithoutOldOne(testCase)
         %testNewCatalogStaysWithoutOldOne A catalog is only replaced by a copy
 
@@ -285,6 +302,39 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
                 % The error is the result that the caller inspects
             end
             testCase.fatalAssertNotEmpty(exception, "The upgrade did not fail")
+        end
+
+        function stubDeleteOfFile(testCase, fileName)
+        %stubDeleteOfFile Make delete leave files with the given name in place
+        %
+        %   The stand-in warns as delete does for a file that it can not
+        %   remove, and deletes any other file.
+
+            arguments
+                testCase
+                fileName (1,1) string
+            end
+
+            import matlab.unittest.fixtures.PathFixture
+            import matlab.unittest.fixtures.SuppressedWarningsFixture
+
+            stubFolder = fullfile(testCase.RootFolder, "delete_stub");
+            mkdir(stubFolder)
+
+            stubCode = join([ ...
+                "function delete(varargin)", ...
+                "    target = varargin{1};", ...
+                "    if (ischar(target) || isstring(target)) && endsWith(target, """ + fileName + """)", ...
+                "        warning(""MATLAB:DELETE:Permission"", ""File not found or permission denied."")", ...
+                "    else", ...
+                "        builtin(""delete"", varargin{:})", ...
+                "    end", ...
+                "end"], newline);
+            utility.filewrite(char(fullfile(stubFolder, "delete.m")), char(stubCode))
+
+            % MATLAB warns about a function with the name of a built-in one
+            testCase.applyFixture(SuppressedWarningsFixture("MATLAB:dispatcher:nameConflict"));
+            testCase.applyFixture(PathFixture(char(stubFolder)));
         end
 
         function stubUpgradeDialogs(testCase)

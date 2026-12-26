@@ -117,6 +117,10 @@ function useCopiedModelCatalogs(configurationFolder)
 %   for the data variables, and a model uses the json file whenever there
 %   is one. The copied mat files hold the settings of the project, so a new
 %   json file with a mat file beside it is removed.
+%
+%   Throws:
+%       NANSEN:ProjectManager:CatalogNotReplaced - A json file is still
+%           there after it was deleted
 
     arguments
         configurationFolder (1,1) string
@@ -128,6 +132,15 @@ function useCopiedModelCatalogs(configurationFolder)
 
         if isfile(copiedCatalog) && isfile(newCatalog)
             delete(newCatalog)
+
+            % delete warns and returns when it can not remove a file, as
+            % for a file that another program holds open on Windows.
+            if isfile(newCatalog)
+                error("NANSEN:ProjectManager:CatalogNotReplaced", ...
+                    "The file ""%s"" could not be deleted, and the project would " + ...
+                    "load it instead of its own settings in ""%s"".", ...
+                    newCatalog, copiedCatalog)
+            end
         end
     end
 end
