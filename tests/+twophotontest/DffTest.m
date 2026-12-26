@@ -15,6 +15,14 @@ classdef DffTest < matlab.unittest.TestCase
         AbsTol = 1e-10
     end
 
+    methods (TestMethodSetup)
+
+        function restoreRandomStreamAfterTest(testCase)
+            originalState = rng();
+            testCase.addTeardown(@() rng(originalState))
+        end
+    end
+
     methods (Access = private)
 
         function signalArray = createRoiSignals(testCase, numSubregions)
