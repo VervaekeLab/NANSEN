@@ -254,5 +254,12 @@ function deleteUpgradeBackups(projectName)
 
     for i = 1:numel(backups)
         rmdir(fullfile(backups(i).folder, backups(i).name), "s")
+
+        % The Projects folder and the date folder above it are removed
+        % only when nothing else is in them. rmdir leaves a folder with
+        % content in place, and reports that in its outputs.
+        projectsFolder = backups(i).folder;
+        [~, ~] = rmdir(projectsFolder);
+        [~, ~] = rmdir(fileparts(projectsFolder));
     end
 end
