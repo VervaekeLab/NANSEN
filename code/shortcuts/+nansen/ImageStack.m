@@ -12,8 +12,10 @@ function hImageStack = ImageStack(datareference, varargin)
 %       based on the data in the file referenced by filePath. The file
 %       must be compatible with a virtualArray adapter. Some common file
 %       formats like tiff, h5 and binary files have basic support.
-%       See nansen/datatypes/+nansen/+stack/+virtual for all available
-%       virtualArray adapters.
+%       See the nansen.stack.virtual package for the virtualArray
+%       adapters of generic file formats, and nansen.module.twophoton.io
+%       for the adapters of microscope acquisition software (ScanImage,
+%       SciScan, PrairieView, ThorLabs and MScan).
 %
 %   imageStack = ImageStack(..., Name, Value) creates the ImageStack
 %       object and specifies values of properties on construction.
