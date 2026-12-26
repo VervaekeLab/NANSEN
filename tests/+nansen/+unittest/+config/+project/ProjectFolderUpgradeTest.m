@@ -23,6 +23,7 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
         CustomDataLocationName = 'CustomRawdata'
         CustomVariableName = 'customVariable'
         TwoPhotonModuleName = "nansen.module.ophys.twophoton"
+        InstallationProblem = "A problem that the test reports"
     end
 
     methods (TestMethodSetup)
@@ -145,12 +146,8 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
         function testFailedUpgradeWarnsWithReason(testCase)
         %testFailedUpgradeWarnsWithReason The warning names cause and remedy
 
-            installationProblems = nansen.internal.setup.findInstallationProblems();
-            testCase.assumeEmpty(installationProblems, ...
-                "An incomplete installation skips the upgrade: " ...
-                + strjoin(installationProblems, "; "))
-
-            testCase.stubUpgradeDialogs()
+            testCase.stubInstallationCheck(strings(1, 0))
+            testCase.stubUpgradeDialogs("Confirm")
             [projectName, projectFolder] = testCase.createOldFormatProject("not-an-identifier");
             testCase.ProjectManager.addProject(projectName, 'A project', projectFolder)
 
@@ -161,6 +158,27 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             testCase.verifySubstring(warningMessage, "at line")
             testCase.verifySubstring(warningMessage, "If the folder still has the old layout")
             testCase.verifySubstring(warningMessage, string(nansen.rootpath()))
+        end
+
+        function testIncompleteInstallationSkipsTheUpgrade(testCase)
+        %testIncompleteInstallationSkipsTheUpgrade Nothing is asked or changed
+        %
+        %   Cancelling the confirmation raises an error, so the test fails
+        %   if upgradeProjects reaches its dialogs.
+
+            testCase.stubInstallationCheck(testCase.InstallationProblem)
+            testCase.stubUpgradeDialogs("Cancel")
+            [projectName, projectFolder] = testCase.createOldFormatProject("upgrade_test");
+            testCase.ProjectManager.addProject(projectName, 'A project', projectFolder)
+
+            testCase.verifyWarning(@() testCase.ProjectManager.upgradeProjects(), ...
+                "NANSEN:ProjectManager:ProjectUpgradeSkipped")
+
+            warningMessage = string(lastwarn());
+            testCase.verifySubstring(warningMessage, testCase.InstallationProblem)
+            testCase.verifySubstring(warningMessage, string(nansen.rootpath()))
+            testCase.verifyTrue(testCase.hasOldLayout(projectFolder))
+            testCase.verifyEmpty(listUpgradeBackups(projectName))
         end
 
         function testUpgradeKeepsDataLocations(testCase)
@@ -337,10 +355,47 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             testCase.applyFixture(PathFixture(char(stubFolder)));
         end
 
-        function stubUpgradeDialogs(testCase)
+        function stubInstallationCheck(testCase, problems)
+        %stubInstallationCheck Replace the check of the installation
+        %
+        %   upgradeProjects skips the upgrade when the check reports a
+        %   problem, and what the check reports depends on the toolboxes
+        %   of the computer that runs the test.
+
+            arguments
+                testCase
+                problems (1,:) string
+            end
+
+            import matlab.unittest.fixtures.PathFixture
+
+            stubFolder = fullfile(testCase.RootFolder, "installation_stub");
+            packageFolder = fullfile(stubFolder, "+nansen", "+internal", "+setup");
+            mkdir(packageFolder)
+
+            if isempty(problems)
+                problemsExpression = "strings(1, 0)";
+            else
+                problemsExpression = "[""" + strjoin(problems, """, """) + """]";
+            end
+
+            stubCode = "function problems = findInstallationProblems(varargin)" + newline ...
+                + "    problems = " + problemsExpression + ";" + newline + "end";
+            utility.filewrite(char(fullfile(packageFolder, "findInstallationProblems.m")), char(stubCode))
+
+            testCase.applyFixture(PathFixture(char(stubFolder)));
+        end
+
+        function stubUpgradeDialogs(testCase, answer)
         %stubUpgradeDialogs Replace the dialogs that confirm an upgrade
         %
-        %   upgradeProjects waits for an answer in modal dialogs.
+        %   upgradeProjects waits for an answer in modal dialogs. The
+        %   confirmation dialog returns the given answer.
+
+            arguments
+                testCase
+                answer (1,1) string {mustBeMember(answer, ["Confirm", "Cancel"])}
+            end
 
             import matlab.unittest.fixtures.PathFixture
 
@@ -351,7 +406,7 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             stubCode = [ ...
                 "function handle = msgbox(varargin)" + newline + "    handle = [];" + newline + "end", ...
                 "function uiwait(varargin)" + newline + "end", ...
-                "function answer = questdlg(varargin)" + newline + "    answer = 'Confirm';" + newline + "end"];
+                "function answer = questdlg(varargin)" + newline + "    answer = '" + answer + "';" + newline + "end"];
 
             for i = 1:numel(stubNames)
                 utility.filewrite(char(fullfile(stubFolder, stubNames(i) + ".m")), char(stubCode(i)))
@@ -396,10 +451,16 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
     end
 end
 
+function backups = listUpgradeBackups(projectName)
+%listUpgradeBackups List the backups that an upgrade made under the userpath
+
+    backups = dir(fullfile(userpath, "Nansen", "Backup", "*", "Projects", "*_" + projectName));
+end
+
 function deleteUpgradeBackups(projectName)
 %deleteUpgradeBackups Remove the backups that an upgrade made under the userpath
 
-    backups = dir(fullfile(userpath, "Nansen", "Backup", "*", "Projects", "*_" + projectName));
+    backups = listUpgradeBackups(projectName);
 
     for i = 1:numel(backups)
         rmdir(fullfile(backups(i).folder, backups(i).name), "s")
