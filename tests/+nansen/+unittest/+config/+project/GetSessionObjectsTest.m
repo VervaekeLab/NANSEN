@@ -41,9 +41,12 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
             % variable template lacks, so a variable of its own is added,
             % with the fields of the mock project's item
             variableModel = testCase.Project.VariableModel;
+            testCase.assertTrue(startsWith(string(variableModel.FilePath), string(testCase.Project.FolderPath)), ...
+                'The variable model that the test writes to must be the one of the mock project.')
             item = variableModel.Data(1);
             item.VariableName = 'Values';
             item.Uuid = nansen.util.getuuid();
+            item.DataLocation = 'MockData';
             item.FilePathPattern = '';
             item.FileNameExpression = 'values';
             item.FileType = '.mat';
@@ -80,9 +83,54 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(session.DataLocationModel)
         end
 
+        function testRepeatedSessionIDReturnsOneObjectPerRequest(testCase)
+            sessionIDs = testCase.SessionIDs([1, 1]);
+
+            sessions = testCase.Project.getSessionObjects(sessionIDs);
+
+            testCase.verifyEqual(string({sessions.sessionID}), sessionIDs')
+            testCase.verifyNotSameHandle(sessions(1), sessions(2))
+        end
+
         function testUnknownSessionIDErrors(testCase)
             testCase.verifyError(@() testCase.Project.getSessionObjects("no-such-session"), ...
                 'NANSEN:Project:SessionNotFound')
+        end
+
+        function testProjectThatIsNotCurrentErrors(testCase)
+            testCase.createCurrentProjectWithoutSessions()
+
+            testCase.verifyError(@() testCase.Project.getSessionObjects(), ...
+                'NANSEN:Project:NotCurrentProject')
+        end
+
+        function testProjectWithoutSessionTableErrors(testCase)
+            % A project made from a script has no session table until its
+            % sessions are detected
+            project = testCase.createCurrentProjectWithoutSessions();
+
+            testCase.verifyError(@() project.getSessionObjects(), ...
+                'NANSEN:Project:NoSessionTable')
+        end
+    end
+
+    methods (Access = private)
+        function project = createCurrentProjectWithoutSessions(testCase)
+        %createCurrentProjectWithoutSessions Make a second project the current project of the test profile
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture).Folder;
+            projectName = "ProjectWithoutSessions";
+            projectManager = nansen.ProjectManager();
+
+            % Teardowns run last in, first out: the mock project is made
+            % current again before the second project is removed
+            testCase.addTeardown(@() projectManager.removeProject(projectName, true))
+            testCase.addTeardown(@() projectManager.changeProject(testCase.Project.Name, Verbose=false))
+            projectManager.createProject(projectName, 'A project without sessions', ...
+                fullfile(folder, projectName));
+
+            project = nansen.getCurrentProject();
+            testCase.assertEqual(string(project.Name), projectName)
         end
     end
 end

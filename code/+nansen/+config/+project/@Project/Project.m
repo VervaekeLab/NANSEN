@@ -251,6 +251,11 @@ classdef Project < nansen.module.Module
         %   objects it has made before, and those can lack the models. The
         %   project must be the current project, because the session table
         %   completes its data location paths from the current project.
+        %
+        %   Each call returns objects of its own. A property set on one
+        %   of them is written to the session table, and not to another
+        %   object of the same session, such as one from an earlier call or
+        %   the one the NANSEN app holds.
             arguments
                 obj (1,1) nansen.config.project.Project
                 sessionIDs (1,:) string = string.empty(1, 0)
@@ -264,7 +269,18 @@ classdef Project < nansen.module.Module
                     obj.Name, obj.Name)
             end
 
-            sessionTable = obj.MetaTableCatalog.getMasterMetaTable('session');
+            % A project gets its session table when its sessions are
+            % detected, so a project made from a script can lack one
+            catalog = obj.MetaTableCatalog;
+            hasSessionTable = ~isempty(catalog.Table) && any(catalog.Table.IsMaster & ...
+                contains(catalog.Table.MetaTableClass, 'session', 'IgnoreCase', true));
+            if ~hasSessionTable
+                error('NANSEN:Project:NoSessionTable', ...
+                    ['The project "%s" has no session table. Detect its sessions first, in the ', ...
+                     'NANSEN app or with nansen.config.initializeSessionTable.'], obj.Name)
+            end
+
+            sessionTable = catalog.getMasterMetaTable('session');
             tableSessionIDs = string(sessionTable.entries.(sessionTable.SchemaIdName));
             if nargin < 2
                 rowIndices = 1:numel(tableSessionIDs);
