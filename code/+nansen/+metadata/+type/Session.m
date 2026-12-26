@@ -1443,9 +1443,10 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
         function source = getRemoteFileSource(obj, dataLocationName)
         %getRemoteFileSource The project's source of online files for a data location
         %
-        %   Returns [] when no user session is active, when there is no
-        %   current project, when the project names no source, or when the
-        %   class it names is not on the MATLAB path. The last case gives the
+        %   Returns [] when no user session is active or it can not be
+        %   read (in a parallel worker), when there is no current project,
+        %   when the project names no source, or when the class it names
+        %   is not on the MATLAB path. The last case gives the
         %   warning NANSEN:Session:RemoteFileSourceNotFound, so that local
         %   files still load on a computer without the module that holds
         %   the source.
@@ -1454,10 +1455,14 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
             try
                 project = nansen.getCurrentProject();
             catch exception
-                % A session object can load data without a user session,
-                % for example in a parallel worker. No source is asked then,
-                % and a placeholder fails the check for an empty file.
-                if ~strcmp(exception.identifier, 'NANSEN:NoActiveUserSession')
+                % A session object can load data where the user session
+                % can not be read: a process-based worker has none, and a
+                % thread-based worker may not read it, because getappdata
+                % is not supported there. No source is asked then, and a
+                % placeholder fails the check for an empty file.
+                isWithoutUserSession = any(strcmp(exception.identifier, ...
+                    {'NANSEN:NoActiveUserSession', 'parallel:threadpool:DisallowedBuiltin'}));
+                if ~isWithoutUserSession
                     rethrow(exception)
                 end
                 project = [];
