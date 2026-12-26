@@ -1,13 +1,13 @@
 classdef PluginEventData < event.EventData
 %PluginEventData Payload for registry plugin events.
 %
-%   Carries the affected entry (for PluginAdded and PluginChanged events)
-%   and the plugin ID (for PluginRemoved events). Either field may be
-%   empty depending on the event type.
+%   Carries the id of the affected plugin and, for PluginAdded and
+%   PluginChanged events, its entry. Entry is empty for PluginRemoved
+%   events.
 
     properties (SetAccess = immutable)
-        Entry   % Struct with parsed adapter fields (Added / Changed events)
-        PluginId (1,1) string = ""  % Adapter name id (Removed events)
+        Entry   % Plugin entry struct (Added / Changed events)
+        PluginId (1,1) string = ""  % Id of the plugin
     end
 
     methods

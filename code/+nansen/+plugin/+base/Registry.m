@@ -253,7 +253,9 @@ classdef (Abstract) Registry < handle
 
             for i = 1:numel(sources)
                 raw = obj.scanSource(sources(i).id, sources(i).path);
-                if isempty(raw); continue; end
+                if isempty(raw)
+                    continue
+                end
 
                 for j = 1:numel(raw)
                     entryId = obj.primaryId(raw(j));
@@ -279,10 +281,12 @@ classdef (Abstract) Registry < handle
         %hasSourceId Return true if id is already registered in any slot.
             tf = false;
             if ~isempty(obj.TopSource) && obj.TopSource.id == id
-                tf = true; return
+                tf = true;
+                return
             end
             if ~isempty(obj.BottomSource) && obj.BottomSource.id == id
-                tf = true; return
+                tf = true;
+                return
             end
             if ~isempty(obj.MiddleSources) && any([obj.MiddleSources.id] == id)
                 tf = true;
@@ -319,7 +323,9 @@ classdef (Abstract) Registry < handle
         function entry = findEntry(obj, entries, id)
         %findEntry Find an entry by id; returns empty struct if not found.
             entry = struct.empty;
-            if isempty(entries); return; end
+            if isempty(entries)
+                return
+            end
             ids = obj.entryIds(entries);
             idx = find(ids == id, 1);
             if ~isempty(idx)

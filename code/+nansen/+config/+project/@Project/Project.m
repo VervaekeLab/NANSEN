@@ -723,7 +723,9 @@ classdef Project < nansen.module.Module
             for i = 1:numel(obj.IncludedModules)
                 module = obj.IncludedModules(i);
                 moduleId = string(module.ID);
-                if moduleId == coreModuleName; continue; end
+                if moduleId == coreModuleName
+                    continue
+                end
                 moduleRoot = fileparts(module.getFileAdapterFolder());
                 obj.FileAdapterRegistry.addSource(moduleId, moduleRoot);
             end
