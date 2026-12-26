@@ -727,7 +727,7 @@ classdef NansenUserSession < handle
             % The data did not reach a directory that is not available
             isDirectoryAvailable = ~isRedirectBroken && ~isPreferenceBroken;
 
-            if ~isRedirectBroken
+            if isDirectoryAvailable
                 % Released when this method returns, also on an error
                 migrationLock = obj.lockIfMigrationIsNeeded(preferenceDirectory, userDataDirectory); %#ok<NASGU>
             end
