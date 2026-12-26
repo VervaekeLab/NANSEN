@@ -1,8 +1,8 @@
 % Contents of nansen.module.twophoton.io package:
 %
-%       mscan - nansen.module.twophoton.io.mscan contains utility functions for MSCAN macs.
-% prairieview - nansen.module.twophoton.io.prairieview contains utility functions for PrairieView macs.
-%   scanimage - nansen.module.twophoton.io.scanimage contains utility functions for ScanImage macs.
-%     sciscan - nansen.module.twophoton.io.sciscan contains utility functions for SciScan macs.
-%
-% (*) macs - Microscope Acquisition and Controls Software
+%              mscan - MDF reader and scan parameters for MScan recordings.
+%        prairieview - PrairieViewTiffs reader and metadata for PrairieView recordings.
+%          scanimage - ScanImageTiff and ScanImageMultiRoiTiff readers and scan parameters for ScanImage recordings.
+%            sciscan - SciScanRaw reader, scan parameters and raw-file functions for SciScan recordings.
+%           thorlabs - ThorLabsTiffs reader and scan parameters for ThorLabs recordings.
+% TwoPhotonRecording - Mixin for readers that correct resonance stretch and remove flyback lines.
