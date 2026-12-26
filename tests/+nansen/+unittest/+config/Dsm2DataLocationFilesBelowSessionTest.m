@@ -52,12 +52,23 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
         end
 
         function testNameInNestedFixedFoldersIsQualifiedBySubfolder(testCase)
-            % funct/ and funct/raw/ each hold a NIfTI file
+            % funct/ and funct/raw/ each hold a NIfTI file. A level has
+            % file patterns only when it has an entity type, so each of
+            % the two folders is an entity of a type of its own.
             model = testCase.Model;
+            entityType = @(name) {struct('name', name, 'identifierRef', [name '_name'])};
+            model.entityTypes = [model.entityTypes(1:2); entityType('functional'); ...
+                entityType('unprocessed'); model.entityTypes(3)];
+            definition = @(name, owner) struct('name', name, 'dataType', 'string', 'ofEntity', owner);
+            model.metadataDefinitions.functional_name = definition('functional_name', 'functional');
+            model.metadataDefinitions.unprocessed_name = definition('unprocessed_name', 'unprocessed');
+
             layout = model.dataLocations.filesystemSource.entityLayout(:);
             nifti = {struct('name', 'nifti', 'pattern', '\.nii$')};
+            layout{3}.entityType = 'functional';
             layout{3}.filePatterns = nifti;
-            raw = struct('name', 'raw-folder', 'isVariable', false, 'fixedName', 'raw', 'filePatterns', {nifti});
+            raw = struct('name', 'raw-folder', 'entityType', 'unprocessed', 'isVariable', false, ...
+                'fixedName', 'raw', 'filePatterns', {nifti});
             model.dataLocations.filesystemSource.entityLayout = [layout(1:3); {raw}; layout(4:end)];
 
             [~, variables] = nansen.config.dloc.dsm2DataLocationModel(model);
@@ -74,6 +85,15 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(isRunLevel & contains(report.Reason, "AmbiguousFileMatch")))
         end
 
+        function testNameRestrictionOfLevelBelowSessionIsReported(testCase)
+            % The run level takes files named _run_<n>, while its file
+            % pattern bold is every .nii.gz file of the funct folder
+            [~, ~, report] = nansen.config.dloc.dsm2DataLocationModel(testCase.Model);
+
+            isRow = report.Element == "dataLocations[fmri].entityLayout[run-files].matchPattern";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "Not applied")))
+        end
+
         function testLevelOfFilesWithoutFilePatternsIsNotReported(testCase)
             % Without file patterns the level gives no variable, so there
             % is no variable to find several files for.
@@ -84,7 +104,7 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
             [~, variables, report] = nansen.config.dloc.dsm2DataLocationModel(model);
 
             testCase.verifyEmpty(variables)
-            testCase.verifyFalse(any(report.Element == "dataLocations[fmri].entityLayout[run-files]"))
+            testCase.verifyFalse(any(startsWith(report.Element, "dataLocations[fmri].entityLayout[run-files]")))
         end
 
         function testLevelsBelowVariableFolderAreDropped(testCase)

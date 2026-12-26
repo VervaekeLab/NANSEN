@@ -4,9 +4,10 @@ classdef LoadDataWithoutUserSessionTest < matlab.unittest.TestCase
 %   A session object holds its data-location and variable models, so it
 %   can load data where no NANSEN user session is active, such as in a
 %   parallel worker. The mock project's first session gets a .mat file for
-%   the variable LocalData; the test ends the user session and loads it.
-%   The user session is ended in this class only, because the other
-%   session tests hold the project object of the session.
+%   the variable LocalData; the class setup ends the user session, and the
+%   tests load the file in the client and on a thread-based worker. The
+%   user session is ended in this class only, because the other session
+%   tests hold the project object of the session.
 %
 %   Run tests:
 %       runtests('nansen.unittest.session.LoadDataWithoutUserSessionTest')
@@ -46,11 +47,7 @@ classdef LoadDataWithoutUserSessionTest < matlab.unittest.TestCase
 
             LocalData = testCase.StoredValue; % Saved by name
             save(fullfile(testCase.Session.getSessionFolder('MockData'), 'local_data.mat'), 'LocalData')
-        end
-    end
 
-    methods (TestMethodSetup)
-        function endUserSession(testCase)
             % The fixture's teardown starts the test profile's user
             % session again to remove the mock project
             userName = nansen.internal.user.NansenUserSession.instance('', 'nocreate').CurrentUserName;
@@ -64,6 +61,15 @@ classdef LoadDataWithoutUserSessionTest < matlab.unittest.TestCase
             data = testCase.Session.loadData(testCase.VariableName);
 
             testCase.verifyEqual(data, testCase.StoredValue)
+        end
+
+        function testLoadDataReadsLocalFileOnThreadWorker(testCase)
+            % A thread-based worker can not read the user session at all:
+            % getappdata, which holds it, is not supported there
+            future = parfeval(backgroundPool, @(session, name) session.loadData(name), 1, ...
+                testCase.Session, testCase.VariableName);
+
+            testCase.verifyEqual(fetchOutputs(future), testCase.StoredValue)
         end
     end
 end
