@@ -25,11 +25,14 @@ function [nansenPattern, isConverted, reason] = convertRegexToWholeMatch(dsmPatt
 %       ^run(?:-(\d+))?$, so it can not be moved out of that group
 %     - the capture group is quantified, as in ^(\d)+_
 %     - the text before or after the group has a top level alternation
-%     - the text before the group repeats an element without an upper
-%       bound (*, + or {n,}), as in ^.*_(\d+). The model's regex search
-%       repeats it as often as it can, while NANSEN's search takes the
-%       first position where the lookbehind matches, so the two can return
-%       different text: '1' and '2' for 170518_1_2.
+%     - the text before the group can match text of different lengths:
+%       it has a quantifier other than {n} (*, +, ?, {n,} or {n,m}) or an
+%       alternation inside a group, as in ^.*_(\d+) or ^(?:sub-)?(\w+).
+%       The model's regex search repeats a greedy element as often as it
+%       can, while NANSEN's search takes the first position where the
+%       lookbehind matches, so the two can return different text: '2' and
+%       '1' for ^.*_(\d+) on 170518_1_2, 'm1' and 'sub' for
+%       ^(?:sub-)?(\w+) on sub-m1.
 %
 %   Output arguments:
 %       nansenPattern - The expr pattern for NANSEN, "" when not converted.
@@ -72,9 +75,9 @@ function [nansenPattern, isConverted, reason] = convertRegexToWholeMatch(dsmPatt
     elseif hasTopLevelAlternation(prefix) || hasTopLevelAlternation(suffix)
         reason = "the text around its capture group has a top level alternation";
         return
-    elseif hasUnboundedRepetition(prefix)
-        reason = "the text before its capture group repeats an element without an upper bound " + ...
-            "(*, + or {n,}), which a lookbehind matches differently";
+    elseif hasVariableLength(prefix)
+        reason = "the text before its capture group can match text of different lengths " + ...
+            "(*, +, ?, {n,}, {n,m} or an alternation), which a lookbehind matches differently";
         return
     end
 
@@ -160,8 +163,12 @@ function tf = hasTopLevelAlternation(pattern)
     end
 end
 
-function tf = hasUnboundedRepetition(pattern)
-%hasUnboundedRepetition True when *, + or {n,} quantifies an element outside character classes
+function tf = hasVariableLength(pattern)
+%hasVariableLength True when a pattern can match text of different lengths
+%
+%   True for a quantifier other than {n} (*, +, ?, {n,} or {n,m}) and for
+%   an alternation, outside character classes and also inside groups.
+%   Alternatives of equal length count as well.
     tf = false;
     inClass = false;
     i = 1;
@@ -174,7 +181,11 @@ function tf = hasUnboundedRepetition(pattern)
             inClass = c ~= ']';
         elseif c == '['
             inClass = true;
-        elseif c == '*' || c == '+' || (c == '{' && ~isempty(regexp(pattern(i:end), '^\{\d+,\}', 'once')))
+        elseif c == '(' && i < numel(pattern) && pattern(i+1) == '?'
+            % The ? that opens a group such as (?: is not a quantifier
+            i = i + 2;
+            continue
+        elseif any(c == '*+?|') || (c == '{' && ~isempty(regexp(pattern(i:end), '^\{\d*,\d*\}', 'once')))
             tf = true;
             return
         end
