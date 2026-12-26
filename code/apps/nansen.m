@@ -40,6 +40,10 @@ function hApp = nansen(userName, flags)
                 % question, or gave a profile name in the wrong case. Show
                 % the message, not a stack trace.
                 disp(ME.message)
+            case 'NANSEN:Migration:LockTimeout'
+                % The message names the command that removes a lock which
+                % no MATLAB holds. Show it, not a stack trace.
+                disp(ME.message)
             case 'Nansen:ProjectNotConfigured:MetatableMissing'
                 disp(ME.message)
                 disp('Run nansen.setup to configure project or nansen.ProjectManager to change current project.')

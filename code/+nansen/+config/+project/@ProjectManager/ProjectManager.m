@@ -1083,18 +1083,19 @@ classdef ProjectManager < handle
 
     methods (Access = ?nansen.internal.user.NansenUserSession)
 
-        function relocate(obj, oldUserDataDirectory, newUserDataDirectory)
+        function relocate(obj, oldUserDataDirectory, newUserDataDirectory, movedFolderNames)
         %relocate Re-point the manager after the user data directory moved
         %
-        %   relocate(obj, oldUserDataDirectory, newUserDataDirectory) is
-        %   called by the user session once the files are in their new
-        %   location. Project folders kept inside the user data directory
-        %   moved with it, so those catalog entries are repointed.
+        %   relocate(obj, oldUserDataDirectory, newUserDataDirectory, ...
+        %   movedFolderNames) is called by the user session once the
+        %   folders named in movedFolderNames are in their new location.
+        %   Project folders kept inside one of those folders moved with
+        %   it, so those catalog entries are repointed.
 
             obj.assignLocations(newUserDataDirectory)
 
             obj.Catalog = obj.repointProjectPaths( ...
-                obj.Catalog, oldUserDataDirectory, newUserDataDirectory);
+                obj.Catalog, oldUserDataDirectory, newUserDataDirectory, movedFolderNames);
 
             obj.saveCatalog()
         end
@@ -1102,23 +1103,36 @@ classdef ProjectManager < handle
 
     methods (Static, Access = ?nansen.internal.user.NansenUserSession)
 
-        function [catalog, wasChanged] = repointProjectPaths(catalog, oldDirectory, newDirectory)
+        function [catalog, wasChanged] = repointProjectPaths(catalog, oldDirectory, newDirectory, movedFolderNames)
         %repointProjectPaths Update project paths that moved with a directory
         %
         %   [catalog, wasChanged] = repointProjectPaths(catalog, ...
-        %   oldDirectory, newDirectory) rewrites the Path of every catalog
-        %   entry located inside oldDirectory to the same relative location
-        %   inside newDirectory. Entries elsewhere are left alone.
+        %   oldDirectory, newDirectory, movedFolderNames) rewrites the Path
+        %   of every catalog entry located inside one of the folders of
+        %   oldDirectory that movedFolderNames lists to the same relative
+        %   location inside newDirectory. Entries elsewhere are left alone,
+        %   also those elsewhere in oldDirectory, because only the listed
+        %   folders moved.
+
+            arguments
+                catalog struct
+                oldDirectory (1,1) string
+                newDirectory (1,1) string
+                movedFolderNames (1,:) string
+            end
 
             import nansen.util.path.isSubPath
             import nansen.util.path.stripTrailingSeparator
 
-            oldDirectory = stripTrailingSeparator(oldDirectory);
+            oldDirectory = string(stripTrailingSeparator(char(oldDirectory)));
+            movedFolders = fullfile(oldDirectory, movedFolderNames);
             wasChanged = false;
 
             for i = 1:numel(catalog)
                 projectPath = catalog(i).Path;
-                if ~isSubPath(projectPath, oldDirectory); continue; end
+
+                isInMovedFolder = arrayfun(@(folder) isSubPath(projectPath, folder), movedFolders);
+                if ~any(isInMovedFolder); continue; end
 
                 relativePath = extractAfter(string(projectPath), strlength(oldDirectory));
                 catalog(i).Path = char( fullfile(newDirectory, char(relativePath)) );
