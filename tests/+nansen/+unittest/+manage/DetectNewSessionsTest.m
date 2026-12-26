@@ -85,6 +85,19 @@ classdef DetectNewSessionsTest < matlab.unittest.TestCase
                 "NANSEN:DetectNewSessions:InvalidSessionClass")
         end
 
+        function testClassIsNotCheckedWithoutSessionFolders(testCase)
+            % Without session folders there are no sessions to construct,
+            % so the error is about the folders and not the session class
+            sessionTable = testCase.createSessionTableWithoutFirstSession( ...
+                @nansen.metadata.type.Session);
+            invalidClassTable = nansen.metadata.MetaTable(sessionTable.entries, ...
+                MetaTableClass="Session", MetaTableIdVarname="sessionID");
+            testCase.emptyDataLocationRootFolder()
+
+            testCase.verifyError(@() nansen.manage.detectNewSessions(invalidClassTable, 'all'), ...
+                "NANSEN:DataIO:NoMatchingSessionFolders")
+        end
+
         function testDetectedSessionsCanBeAddedToTable(testCase)
             % The steps the app takes when the user detects new sessions
             [sessionTable, removedSessionId] = testCase.createSessionTableWithoutFirstSession( ...
@@ -122,6 +135,18 @@ classdef DetectNewSessionsTest < matlab.unittest.TestCase
             removedSessionId = string(sessionTable.entries.sessionID{1});
             sessionTable.removeEntries(char(removedSessionId))
             sessionTable.save()
+        end
+
+        function emptyDataLocationRootFolder(testCase)
+        %emptyDataLocationRootFolder - Leave the data location without session folders until the test ends
+            dataLocation = testCase.Project.DataLocationModel.getDataLocation('MockData');
+            rootFolder = dataLocation.RootPath(1).Value;
+            setAsideFolder = [rootFolder, '_set_aside'];
+
+            movefile(rootFolder, setAsideFolder)
+            mkdir(rootFolder)
+            testCase.addTeardown(@movefile, setAsideFolder, rootFolder)
+            testCase.addTeardown(@rmdir, rootFolder)
         end
     end
 end
