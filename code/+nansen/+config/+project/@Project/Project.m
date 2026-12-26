@@ -242,6 +242,11 @@ classdef Project < nansen.module.Module
         %   .mat file, so that the tables can be read without MATLAB. The
         %   default is false.
         %
+        %   A copy is written when its table is saved, so it holds the
+        %   table as of that save. Turning the preference off stops the
+        %   writing and leaves the copies that exist in the folder, where
+        %   they no longer follow the tables.
+        %
         %   See also nansen.metadata.MetaTable/writeCsvCopy
             arguments
                 obj (1,1) nansen.config.project.Project

@@ -236,16 +236,17 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
             wasSaved = save@nansen.metadata.mixin.VersionedFile(obj, force);
             if wasSaved
                 fprintf('MetaTable saved to %s\n', obj.filepath)
-                if obj.isCsvCopyEnabled()
-                    % The table is saved; a copy that cannot be written
-                    % is reported without failing the save
-                    try
+                % The table is saved; a copy that cannot be written, or
+                % a project preference that cannot be read, is reported
+                % without failing the save
+                try
+                    if obj.isCsvCopyEnabled()
                         obj.writeCsvCopy()
-                    catch exception
-                        warning('NANSEN:MetaTable:CsvCopyFailed', ...
-                            'The table was saved, but its CSV copy could not be written: %s', ...
-                            exception.message)
                     end
+                catch exception
+                    warning('NANSEN:MetaTable:CsvCopyFailed', ...
+                        'The table was saved, but its CSV copy could not be written: %s', ...
+                        exception.message)
                 end
             end
 
@@ -264,9 +265,17 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
         %   Columns of other values, such as Progress and Notebook, are left
         %   out.
         %
+        %   The paths are those of the computer that writes the copy: a
+        %   data location whose root path differs between computers gives
+        %   different paths, and one without a root path on this computer
+        %   gives empty cells.
+        %
         %   save writes the copy after each save when the table belongs to
         %   the current project and its preference WriteMetaTableCsvCopies
-        %   is true (Project.setWriteMetaTableCsvCopies).
+        %   is true (Project.setWriteMetaTableCsvCopies). The copy holds the
+        %   table as of the last save of that table object. A table that
+        %   takes its rows from a master table is brought up to date when
+        %   it is loaded, and its copy only when it is saved.
 
             [folderPath, fileName] = fileparts(obj.filepath);
             csvFilePath = fullfile(folderPath, fileName + ".csv");
@@ -1215,8 +1224,11 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
             end
             % The separator keeps a sibling folder whose name starts with the
             % project folder's name from counting as the project folder.
+            % fullfile gives the project folder the form of the table's
+            % path, which fullfile built: one separator between folders,
+            % and the separator of the platform.
             if isempty(project) || ...
-                    ~startsWith(string(obj.filepath), string(project.FolderPath) + filesep)
+                    ~startsWith(string(obj.filepath), fullfile(project.FolderPath, filesep))
                 return
             end
 
@@ -1956,7 +1968,7 @@ function csvTable = tableForCsv(entries)
         elseif isnumeric(values) || islogical(values) || isdatetime(values) ...
                 || isstring(values) || iscategorical(values)
             csvTable.(variableName) = values;
-        elseif iscell(values) && all(cellfun(@isScalarValue, values))
+        elseif iscell(values) && all(cellfun(@isScalarValue, values), 'all')
             % Empty values are written as empty text, so that the column
             % keeps one type
             values(cellfun(@isempty, values)) = {''};
