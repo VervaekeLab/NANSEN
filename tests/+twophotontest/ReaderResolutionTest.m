@@ -7,9 +7,9 @@ classdef ReaderResolutionTest < matlab.unittest.TestCase
 %   ScanImage, the file's content) to a virtual-data reader class.
 %
 %   Content-probed formats are synthesised from what the predicates read:
-%   SciScanRaw.fileCheck wants a .raw file, a sibling .ini file, and two
-%   SciScan keys in the .ini text; ScanImageTiff.fileCheck wants a TIFF
-%   whose Software tag starts with "SI".
+%   SciScanRaw.fileCheck wants a .raw file, a sibling .ini file, and at
+%   least one of two SciScan keys in the .ini text; ScanImageTiff.fileCheck
+%   wants a TIFF whose Software tag starts with "SI".
 %
 %   Run tests:
 %       runtests('twophotontest.ReaderResolutionTest')
@@ -44,6 +44,22 @@ classdef ReaderResolutionTest < matlab.unittest.TestCase
             import matlab.unittest.fixtures.TemporaryFolderFixture
             fixture = testCase.applyFixture(TemporaryFolderFixture);
             folderPath = char(fixture.Folder);
+        end
+
+        function writeTiff(~, filePath, softwareTag)
+        %writeTiff Write a 4-by-4 TIFF, with a Software tag if one is given
+            tiffFile = Tiff(filePath, 'w');
+            closeTiff = onCleanup(@() close(tiffFile));
+            tiffFile.setTag('ImageLength', 4);
+            tiffFile.setTag('ImageWidth', 4);
+            tiffFile.setTag('Photometric', Tiff.Photometric.MinIsBlack);
+            tiffFile.setTag('BitsPerSample', 16);
+            tiffFile.setTag('SamplesPerPixel', 1);
+            tiffFile.setTag('PlanarConfiguration', Tiff.PlanarConfiguration.Chunky);
+            if ~isempty(softwareTag)
+                tiffFile.setTag('Software', softwareTag);
+            end
+            tiffFile.write(zeros(4, 4, 'uint16'));
         end
 
         function writeText(testCase, filePath, text)
@@ -85,24 +101,34 @@ classdef ReaderResolutionTest < matlab.unittest.TestCase
             testCase.verifyEqual(className, '')
         end
 
+        function testRawFileWithUnrelatedIniIsNotResolved(testCase)
+            folderPath = testCase.makeFixtureFolder();
+            baseName = '20200101_12_00_00_recording';
+            rawFilePath = fullfile(folderPath, [baseName, '.raw']);
+            testCase.writeText(rawFilePath, '');
+            testCase.writeText(fullfile(folderPath, [baseName, '.ini']), ...
+                sprintf('some.other.key = 1\n'));
+
+            className = testCase.resolve(rawFilePath);
+            testCase.verifyEqual(className, '')
+        end
+
         function testScanImageTiffIsResolvedByContent(testCase)
             folderPath = testCase.makeFixtureFolder();
             tiffFilePath = fullfile(folderPath, 'scanimage_00001.tif');
-
-            tiffFile = Tiff(tiffFilePath, 'w');
-            closeTiff = onCleanup(@() close(tiffFile));
-            tiffFile.setTag('ImageLength', 4);
-            tiffFile.setTag('ImageWidth', 4);
-            tiffFile.setTag('Photometric', Tiff.Photometric.MinIsBlack);
-            tiffFile.setTag('BitsPerSample', 16);
-            tiffFile.setTag('SamplesPerPixel', 1);
-            tiffFile.setTag('PlanarConfiguration', Tiff.PlanarConfiguration.Chunky);
-            tiffFile.setTag('Software', 'SI.TEST');
-            tiffFile.write(zeros(4, 4, 'uint16'));
-            clear closeTiff
+            testCase.writeTiff(tiffFilePath, 'SI.TEST')
 
             className = testCase.resolve(tiffFilePath);
             testCase.verifyEqual(className, 'nansen.stack.virtual.ScanImageTiff')
+        end
+
+        function testTiffWithoutSoftwareTagIsNotResolved(testCase)
+            folderPath = testCase.makeFixtureFolder();
+            tiffFilePath = fullfile(folderPath, 'plain_recording.tif');
+            testCase.writeTiff(tiffFilePath, '')
+
+            className = testCase.resolve(tiffFilePath);
+            testCase.verifyEqual(className, '')
         end
     end
 end
