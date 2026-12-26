@@ -749,12 +749,12 @@ classdef NansenUserSession < handle
                     preferenceDirectory, userDataDirectory, result.MovedFolderNames)
             end
 
-            if isempty(result.RenamedFolderNames)
+            if ~isempty(result.RenamedFolderNames)
+                obj.warnUserDataSetAside(result, userDataDirectory, catalogFolderName)
+            elseif ~isempty(result.MovedFolderNames)
                 fprintf(['NANSEN''s project catalog and configurations were moved out ' ...
                     'of MATLAB''s preference directory to "%s", so that they are kept ' ...
                     'when MATLAB is upgraded.\n'], userDataDirectory)
-            else
-                obj.warnUserDataSetAside(result, userDataDirectory, catalogFolderName)
             end
 
             if ~isempty(result.LeftoverFolderPaths)

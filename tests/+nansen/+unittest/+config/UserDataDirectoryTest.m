@@ -183,6 +183,25 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfolder(missingDirectory))
         end
 
+        function testRemovedEmptyFolderIsNotReportedAsMoved(testCase)
+        % An empty folder left in the preference directory is removed, and
+        % nothing was moved out of that directory then
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.UserSession.CurrentUserName;
+            legacyFolder = fullfile(NansenUserSession.getPrefdir(userName), 'settings');
+
+            utility.filewrite(fullfile(nansen.localpath('user_settings'), 'marker.txt'), 'marker')
+            mkdir(legacyFolder)
+
+            NansenUserSession.instance(userName, "reset");
+            output = evalc('NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);');
+
+            testCase.verifyFalse(isfolder(legacyFolder))
+            testCase.verifyFalse(contains(output, "moved out of MATLAB's preference directory"))
+        end
+
         function testRefusesDirectoryHoldingACatalog(testCase)
         % An existing catalog must never be overwritten by the move
 
