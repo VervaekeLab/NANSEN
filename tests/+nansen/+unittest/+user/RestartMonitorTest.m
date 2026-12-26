@@ -9,6 +9,7 @@ classdef RestartMonitorTest < matlab.unittest.TestCase
     properties (Constant)
         PERIOD_SECONDS = 0.05
         TIMEOUT_SECONDS = 5
+        TIMER_NAME = 'NansenRestartMonitorTimer'
     end
 
     properties
@@ -54,11 +55,16 @@ classdef RestartMonitorTest < matlab.unittest.TestCase
         end
 
         function testDeletingTheMonitorRemovesItsTimer(testCase)
+        % An open app has a monitor timer of its own, so the timers are counted
+
+            numTimersBefore = testCase.countMonitorTimers();
             monitor = testCase.createMonitor(@() false);
+
+            testCase.verifyEqual(testCase.countMonitorTimers(), numTimersBefore + 1)
 
             delete(monitor)
 
-            testCase.verifyEmpty(timerfindall('Name', 'NansenRestartMonitorTimer'))
+            testCase.verifyEqual(testCase.countMonitorTimers(), numTimersBefore)
         end
 
         function testListenerCanDeleteTheMonitor(testCase)
@@ -66,6 +72,7 @@ classdef RestartMonitorTest < matlab.unittest.TestCase
 
             lastwarn('')
 
+            numTimersBefore = testCase.countMonitorTimers();
             monitor = testCase.createMonitor(@() true);
             addlistener(monitor, 'RestartNeeded', @(source, ~) delete(source));
 
@@ -73,7 +80,7 @@ classdef RestartMonitorTest < matlab.unittest.TestCase
 
             [~, warningId] = lastwarn();
             testCase.verifyNotEqual(warningId, 'MATLAB:timer:deleterunning')
-            testCase.verifyEmpty(timerfindall('Name', 'NansenRestartMonitorTimer'))
+            testCase.verifyEqual(testCase.countMonitorTimers(), numTimersBefore)
         end
     end
 
@@ -84,6 +91,10 @@ classdef RestartMonitorTest < matlab.unittest.TestCase
                 PeriodSeconds=testCase.PERIOD_SECONDS);
             addlistener(monitor, 'RestartNeeded', @(~, ~) testCase.countEvent());
             testCase.addTeardown(@() delete(monitor))
+        end
+
+        function numTimers = countMonitorTimers(testCase)
+            numTimers = numel(timerfindall('Name', testCase.TIMER_NAME));
         end
 
         function countEvent(testCase)
