@@ -15,8 +15,18 @@ classdef (Abstract) RemoteFileSource < handle
 %       project.setRemoteFileSource("mymodule.dataio.MyFileSource")
 %       project.setAutoDownloadRemoteFiles(true)
 %
+%   Files are checked only where the NANSEN user session can be read. A
+%   parallel worker can not read it, so a method that runs on a worker,
+%   such as a task of the task queue, finds a placeholder as an empty
+%   file. Download the files such a method loads first, with
+%   Session.downloadDataFile.
+%
 %   A subclass constructor takes one input, the root folder of the data
-%   location that holds the file, and passes it to this constructor.
+%   location that holds the file, and passes it to this constructor. A
+%   project has one source, which is constructed for the data location of
+%   every file that is loaded, also a data location that no online store
+%   backs. isOnlineOnly must return false for the files of such a data
+%   location.
 %
 %   See also nansen.metadata.type.Session/loadData,
 %   nansen.metadata.type.Session/downloadDataFile
@@ -38,7 +48,10 @@ classdef (Abstract) RemoteFileSource < handle
         %isOnlineOnly Whether a local file is a placeholder for a file stored online
         %
         %   tf = isOnlineOnly(obj, filePath) is called only for a file that
-        %   exists, and must return a logical scalar.
+        %   exists, and must return a logical scalar. It is called for every
+        %   file that Session.loadData loads, so it must return false for a
+        %   file that is not a placeholder of this source, such as an empty
+        %   file in a data location that holds local results only.
         tf = isOnlineOnly(obj, filePath)
 
         %download Replace the placeholder at filePath with the file stored online

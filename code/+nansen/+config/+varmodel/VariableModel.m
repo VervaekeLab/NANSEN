@@ -593,6 +593,14 @@ classdef VariableModel < utility.data.StorableCatalog %& utility.data.mixin.Cata
             % as a variable template of a module, gets the field with its
             % blank value, because the catalog requires every field
             newItem = addMissingFields(newItem);
+
+            % So do the items of a model object that was loaded before the
+            % field was added: MATLAB gives the object the new class
+            % definition when the class file changes while NANSEN is open,
+            % and the items must have the fields of the new item
+            if ~isempty(obj.Data)
+                obj.Data = addMissingFields(obj.Data);
+            end
             newItem = obj.updateVariableDataType(newItem);
             newItem = insertItem@utility.data.StorableCatalog(obj, newItem);
 
@@ -897,11 +905,15 @@ function label = getVariableLabel(variableList, index)
     label = sprintf('%s variable %d', kindName, sum(isSameKind));
 end
 
-function item = addMissingFields(item)
-%addMissingFields Give an item every field of the blank item that it lacks
+function items = addMissingFields(items)
+%addMissingFields Give items every field of the blank item that they lack
+    arguments
+        items struct {mustBeNonempty}
+    end
+
     blankItem = nansen.config.varmodel.VariableModel.getBlankItem();
-    missingFields = setdiff(fieldnames(blankItem), fieldnames(item));
+    missingFields = setdiff(fieldnames(blankItem), fieldnames(items));
     for i = 1:numel(missingFields)
-        item.(missingFields{i}) = blankItem.(missingFields{i});
+        [items.(missingFields{i})] = deal(blankItem.(missingFields{i}));
     end
 end

@@ -132,14 +132,16 @@ end
 
 function [wildcard, next] = appendAnyText(wildcard, pattern, next)
 %appendAnyText Append * for one pattern element, skipping the quantifier that follows it
+%
+%   Braces are a quantifier only when they hold digits and a comma, as
+%   {2} or {1,3}. Braces with a name are a token, which is left for the
+%   caller to convert or refuse.
     if next <= numel(pattern)
         if any(pattern(next) == '*+?')
             next = next + 1;
-        elseif pattern(next) == '{'
-            closing = find(pattern(next+1:end) == '}', 1);
-            if ~isempty(closing)
-                next = next + closing + 1;
-            end
+        else
+            quantifier = regexp(pattern(next:end), '^\{\d+(,\d*)?\}', 'match', 'once');
+            next = next + numel(quantifier);
         end
     end
     wildcard = appendWildcard(wildcard);

@@ -221,6 +221,11 @@ classdef Project < nansen.module.Module
         %   before loading it. With false, the default, loadData raises an
         %   error for such a file and Session.downloadDataFile downloads it.
         %
+        %   Neither happens in a parallel worker, such as a task of the
+        %   task queue: the worker can not read the NANSEN user session, so
+        %   loadData does not ask the source and finds a placeholder as an
+        %   empty file.
+        %
         %   See also setRemoteFileSource
             arguments
                 obj (1,1) nansen.config.project.Project
@@ -246,6 +251,11 @@ classdef Project < nansen.module.Module
         %   objects it has made before, and those can lack the models. The
         %   project must be the current project, because the session table
         %   completes its data location paths from the current project.
+        %
+        %   Each call returns objects of its own. A property set on one
+        %   of them is written to the session table, and not to another
+        %   object of the same session, such as one from an earlier call or
+        %   the one the NANSEN app holds.
             arguments
                 obj (1,1) nansen.config.project.Project
                 sessionIDs (1,:) string = string.empty(1, 0)
@@ -259,7 +269,18 @@ classdef Project < nansen.module.Module
                     obj.Name, obj.Name)
             end
 
-            sessionTable = obj.MetaTableCatalog.getMasterMetaTable('session');
+            % A project gets its session table when its sessions are
+            % detected, so a project made from a script can lack one
+            catalog = obj.MetaTableCatalog;
+            hasSessionTable = ~isempty(catalog.Table) && any(catalog.Table.IsMaster & ...
+                contains(catalog.Table.MetaTableClass, 'session', 'IgnoreCase', true));
+            if ~hasSessionTable
+                error('NANSEN:Project:NoSessionTable', ...
+                    ['The project "%s" has no session table. Detect its sessions first, in the ', ...
+                     'NANSEN app or with nansen.config.initializeSessionTable.'], obj.Name)
+            end
+
+            sessionTable = catalog.getMasterMetaTable('session');
             tableSessionIDs = string(sessionTable.entries.(sessionTable.SchemaIdName));
             if nargin < 2
                 rowIndices = 1:numel(tableSessionIDs);
@@ -289,6 +310,11 @@ classdef Project < nansen.module.Module
         %   write a CSV copy of each of the project's tables next to its
         %   .mat file, so that the tables can be read without MATLAB. The
         %   default is false.
+        %
+        %   A copy is written when its table is saved, so it holds the
+        %   table as of that save. Turning the preference off stops the
+        %   writing and leaves the copies that exist in the folder, where
+        %   they no longer follow the tables.
         %
         %   See also nansen.metadata.MetaTable/writeCsvCopy
             arguments

@@ -88,6 +88,53 @@ classdef RemoteFileDownloadTest < matlab.unittest.TestCase
             testCase.verifyEqual(data, nansen.unittest.session.helper.RemoteFileSourceFake.DownloadedValue)
         end
 
+        function testSourceIsConstructedWithRootOfDataLocation(testCase)
+            testCase.setSourcePreferences(false)
+
+            testCase.Session.downloadDataFile(testCase.VariableName)
+
+            downloaded = load(testCase.FilePath);
+            testCase.verifyEqual(downloaded.SourceRootPath, ...
+                string(testCase.Session.getDataLocationRootDir('MockData')))
+        end
+
+        function testDownloadDataFileLeavesLocalFile(testCase)
+            testCase.setSourcePreferences(false)
+            testCase.saveLocalValue(7)
+
+            testCase.Session.downloadDataFile(testCase.VariableName)
+
+            testCase.verifyEqual(testCase.Session.loadData(testCase.VariableName), 7)
+        end
+
+        function testFailedDownloadReachesCallerAndLeavesPlaceholder(testCase)
+            testCase.Project.setRemoteFileSource("nansen.unittest.session.helper.RemoteFileSourceFailingFake")
+            testCase.Project.setAutoDownloadRemoteFiles(true)
+
+            testCase.verifyError(@() testCase.Session.loadData(testCase.VariableName), ...
+                'NANSEN:Test:DownloadFailed')
+            fileInfo = dir(testCase.FilePath);
+            testCase.verifyEqual(fileInfo.bytes, 0)
+        end
+
+        function testLocalFileLoadsWithWarningWhenSourceClassIsMissing(testCase)
+            % A shared project on a computer without the module that
+            % holds the source: the project file names a class that is
+            % not on the path
+            testCase.setSourcePreferences(false)
+            configPath = fullfile(testCase.Project.FolderPath, 'project.nansen.json');
+            configText = fileread(configPath);
+            testCase.assertSubstring(configText, testCase.SourceClassName)
+            writelines(strrep(configText, testCase.SourceClassName, ...
+                'nansen.unittest.session.helper.SourceThatDoesNotExist'), configPath)
+            testCase.saveLocalValue(7)
+
+            data = testCase.verifyWarning(@() testCase.Session.loadData(testCase.VariableName), ...
+                'NANSEN:Session:RemoteFileSourceNotFound');
+
+            testCase.verifyEqual(data, 7)
+        end
+
         function testLoadDataWithoutSourceReportsEmptyFile(testCase)
             % A project without a source treats an empty file as an error
             testCase.verifyError(@() testCase.Session.loadData(testCase.VariableName), ...
@@ -112,6 +159,12 @@ classdef RemoteFileDownloadTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function saveLocalValue(testCase, value)
+        %saveLocalValue Replace the placeholder with a local file that holds value
+            OnlineData = value; % Saved by name
+            save(testCase.FilePath, 'OnlineData')
+        end
+
         function setSourcePreferences(testCase, isAutoDownload)
             testCase.Project.setRemoteFileSource(testCase.SourceClassName)
             testCase.Project.setAutoDownloadRemoteFiles(isAutoDownload)

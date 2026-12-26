@@ -62,6 +62,39 @@ classdef ImportDatasetStructureModelTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function [dataLocationModel, variableModel, sessionRoot] = importTwoEnvironments(testCase)
+        %importTwoEnvironments Import the model with root paths for two environments
+        %
+        %   The two root paths that the data location raw has for the
+        %   active environment, mac-analysis, are replaced by folders that
+        %   exist: sessionRoot, with two session folders, and an empty
+        %   folder for the mirror. Both models are read back from disk.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            root = testCase.applyFixture(TemporaryFolderFixture).Folder;
+
+            sessionRoot = fullfile(root, 'TwoPhoton');
+            mkdir(fullfile(sessionRoot, 'm110-20250523-001'))
+            mkdir(fullfile(sessionRoot, 'm111-20250524-001'))
+            mirrorRoot = fullfile(root, 'Mirror');
+            mkdir(mirrorRoot)
+
+            fixture = fullfile(fileparts(fileparts(mfilename('fullpath'))), ...
+                '+fixture', 'datasetstructure', 'two-environments.json');
+            modelText = fileread(fixture);
+            modelText = strrep(modelText, '"/Volumes/DATA/TwoPhoton"', jsonencode(sessionRoot));
+            modelText = strrep(modelText, '"/Volumes/MIRROR/TwoPhoton"', jsonencode(mirrorRoot));
+            dsm = jsondecode(modelText);
+
+            dataLocationPath = fullfile(root, 'datalocation_settings.json');
+            variablePath = fullfile(root, 'filepath_settings.json');
+            nansen.config.dloc.importDatasetStructureModel(dsm, ...
+                nansen.config.dloc.DataLocationModel(dataLocationPath), ...
+                nansen.config.varmodel.VariableModel(variablePath));
+
+            dataLocationModel = nansen.config.dloc.DataLocationModel(dataLocationPath);
+            variableModel = nansen.config.varmodel.VariableModel(variablePath);
+        end
+
         function paths = sessionPaths(testCase)
             sessionFolders = nansen.dataio.session.listSessionFolders( ...
                 testCase.DataLocationModel, 'garad');
@@ -124,6 +157,26 @@ classdef ImportDatasetStructureModelTest < matlab.unittest.TestCase
 
             testCase.verifyNumElements(matched, 10, ...
                 'Grouping by session id must not merge the repeats of a cell.')
+        end
+
+        function testSessionsAreFoundUnderRootPathOfActiveEnvironment(testCase)
+            % The data location raw has a root path for another
+            % environment, which does not exist on this computer.
+            [dataLocationModel, ~, sessionRoot] = testCase.importTwoEnvironments();
+
+            sessionFolders = nansen.dataio.session.listSessionFolders(dataLocationModel, 'raw');
+
+            testCase.verifyEqual(sort(sessionFolders.raw), ...
+                sort(fullfile(sessionRoot, {'m110-20250523-001', 'm111-20250524-001'})))
+        end
+
+        function testEachVariableIsLinkedToItsOwnDataLocation(testCase)
+            [dataLocationModel, variableModel] = testCase.importTwoEnvironments();
+
+            testCase.verifyEqual(variableModel.getItem('acquisition_config').DataLocationUuid, ...
+                dataLocationModel.getDataLocation('raw').Uuid)
+            testCase.verifyEqual(variableModel.getItem('processing_log').DataLocationUuid, ...
+                dataLocationModel.getDataLocation('processed').Uuid)
         end
 
         function testVariableIsLinkedToItsDataLocation(testCase)

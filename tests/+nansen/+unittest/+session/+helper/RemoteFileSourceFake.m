@@ -3,7 +3,9 @@ classdef RemoteFileSourceFake < nansen.dataio.RemoteFileSource
 %
 %   An empty file counts as online only. download writes a .mat file that
 %   holds the variable OnlineData with the value DownloadedValue, so a test
-%   can check that loading returns the downloaded content.
+%   can check that loading returns the downloaded content, and the
+%   variable SourceRootPath with the root folder the source was
+%   constructed with.
 
     properties (Constant)
         DownloadedValue = magic(3)
@@ -19,9 +21,10 @@ classdef RemoteFileSourceFake < nansen.dataio.RemoteFileSource
             tf = fileInfo.bytes == 0;
         end
 
-        function download(~, filePath)
+        function download(obj, filePath)
             OnlineData = nansen.unittest.session.helper.RemoteFileSourceFake.DownloadedValue;
-            save(filePath, 'OnlineData')
+            SourceRootPath = obj.RootPath;
+            save(filePath, 'OnlineData', 'SourceRootPath')
         end
     end
 end
