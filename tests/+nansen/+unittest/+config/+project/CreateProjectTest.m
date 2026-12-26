@@ -201,6 +201,20 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.verifyTrue(testCase.ProjectManager.containsProject('beta'))
         end
 
+        function testCreatedProjectHoldsTheCurrentLayoutVersion(testCase)
+        % Created without being opened, so that opening can not store it
+
+            import nansen.config.project.ProjectFolderLayout
+
+            testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+
+            testCase.ProjectManager.createProject('beta', 'A project', char(projectRootDir), false)
+
+            testCase.verifyEqual(ProjectFolderLayout.read(projectRootDir), ...
+                ProjectFolderLayout.CURRENT_VERSION)
+        end
+
         function testProjectInNewerLayoutDoesNotBecomeCurrent(testCase)
             testCase.createProject('alpha');
             testCase.createProjectInNewerLayout('beta');

@@ -228,6 +228,7 @@ classdef ProjectManager < handle
 
                 nansen.config.project.Project.updateProjectConfiguration(projectRootDir, projectInfo)
                 nansen.config.project.Project.updateModuleConfiguration(projectRootDir, projectInfo)
+                nansen.config.project.ProjectFolderLayout.write(projectRootDir)
 
                 % Create a project instance and initialize the project
                 newProject = nansen.config.project.Project(name, projectRootDir);

@@ -6,7 +6,9 @@ classdef (Sealed) ProjectFolderLayout
 %   to getMigrationSteps and sets CURRENT_VERSION to its Version.
 %
 %   The version is stored in the LayoutVersion field of project.nansen.json.
-%   A project whose file has no such field holds FIRST_VERSION.
+%   A project is created with CURRENT_VERSION. A project whose file has no
+%   such field was created before the field existed, and holds
+%   FIRST_VERSION.
 %
 %   A project is brought up to date when a session first opens it, and not
 %   when the session starts, because a project folder can be on a drive

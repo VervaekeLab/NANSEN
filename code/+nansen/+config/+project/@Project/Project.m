@@ -762,6 +762,7 @@ classdef Project < nansen.module.Module
             % Todo: Why is this here and not in the initialization function?
             nansen.config.project.Project.updateProjectConfiguration(projectRootFolder, projectInfo)
             nansen.config.project.Project.updateModuleConfiguration(projectRootFolder, projectInfo)
+            nansen.config.project.ProjectFolderLayout.write(projectRootFolder)
 
             % Create a project instance and initialize the project
             try
