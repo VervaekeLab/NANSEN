@@ -793,8 +793,13 @@ classdef VariableModelUI < applify.apptable & nansen.config.mixin.HasDataLocatio
                 listOfFileExtension{i} = ext;
             end
 
+            % When the search finds no file, the row keeps its file type
+            % next to the defaults: a dropdown whose items lack its value
+            % selects the first item. An expression with placeholders
+            % always finds no file here, because the search reads
+            % {sessionID} as literal text.
             if isempty(listOfFileExtension)
-                listOfFileExtension = obj.DEFAULT_FILETYPES;
+                listOfFileExtension = [obj.DEFAULT_FILETYPES, {hRow.FileTypeSelect.Value}];
             end
 
             listOfFileExtension = unique(listOfFileExtension);
