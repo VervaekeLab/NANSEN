@@ -402,10 +402,15 @@ classdef NansenUserSession < handle
         function applyUserDataMigrationSteps(obj, userDataDirectory)
         %applyUserDataMigrationSteps Bring a user data directory to the current layout
         %
-        %   A directory without a version file holds the first layout,
-        %   because the move out of the preference directory produces it.
-        %   An error from a step stops the session, since this code can not
-        %   work with a directory in an older layout.
+        %   A directory that exists without a version file holds the first
+        %   layout, because the move out of the preference directory
+        %   produces it. An error from a step stops the session, since this
+        %   code can not work with a directory in an older layout.
+        %
+        %   A directory that does not exist is created and given the
+        %   current version, because everything this session saves there
+        %   is in the current layout. Without the version, the next start
+        %   would take the directory for one in the first layout.
         %
         %   See also nansen.internal.migration.applyMigrationSteps
 
@@ -417,6 +422,10 @@ classdef NansenUserSession < handle
                 nansen.internal.migration.applyMigrationSteps(storedVersion, ...
                     UserDataLayout.getMigrationSteps(userDataDirectory), ...
                     @(layoutVersion) obj.storeUserDataLayoutVersion(userDataDirectory, layoutVersion))
+            else
+                % With outputs, mkdir reports a failure instead of throwing.
+                % The directory is then created by the first save.
+                [~, ~] = mkdir(userDataDirectory);
             end
 
             obj.storeUserDataLayoutVersion(userDataDirectory)

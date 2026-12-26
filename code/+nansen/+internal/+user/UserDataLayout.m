@@ -6,9 +6,9 @@ classdef (Sealed) UserDataLayout
 %   a step to getMigrationSteps and sets CURRENT_VERSION to its Version.
 %
 %   A session stores the version in the file user_data_layout_version.txt
-%   in the user data directory once it has moved the data there. The file
-%   holds the number on its first line. A directory without the file has
-%   not been set up by a session.
+%   in the user data directory when it creates the directory, and once it
+%   has moved the data there. The file holds the number on its first line.
+%   A directory without the file has not been set up by a session.
 %
 %   A running session compares CURRENT_VERSION with the value it started
 %   with. They differ when the code was updated while the session was
@@ -31,8 +31,9 @@ classdef (Sealed) UserDataLayout
         FILENAME = "user_data_layout_version.txt"
 
         % FIRST_VERSION - Layout that moving the data out of MATLAB's
-        % preference directory produces. A directory without a version file
-        % holds this layout.
+        % preference directory produces. A directory that a session finds
+        % without a version file holds this layout, because a session
+        % stores CURRENT_VERSION in a directory that it creates.
         FIRST_VERSION = 1
 
         CURRENT_VERSION = 1

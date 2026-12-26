@@ -369,6 +369,33 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 UserDataLayout.CURRENT_VERSION)
         end
 
+        function testNewProfileGetsTheCurrentLayoutVersion(testCase)
+        % A directory that a session creates is in the current layout.
+        % Without a version, the next start would run every migration
+        % step on it.
+
+            import nansen.internal.user.NansenUserSession
+            import nansen.internal.user.UserDataLayout
+
+            testUserName = testCase.UserSession.CurrentUserName;
+            newUserName = "test_" + string(nansen.util.getuuid());
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(newUserName);
+
+            % Teardown runs in reverse order: remove the new profile, then
+            % start the session of the test profile for the tests that follow
+            testCase.addTeardown( ...
+                @() NansenUserSession.instance(testUserName, "force", true, ConfirmNewUser=false))
+            testCase.addTeardown(@() testCase.deleteProfile(newUserName))
+
+            NansenUserSession.instance(testUserName, "reset");
+            testCase.assertFalse(isfolder(userDataDirectory))
+
+            NansenUserSession.instance(newUserName, "force", true, ConfirmNewUser=false);
+
+            testCase.verifyEqual(UserDataLayout.read(userDataDirectory), ...
+                UserDataLayout.CURRENT_VERSION)
+        end
+
         function testLayoutVersionFollowsTheData(testCase)
         % The directory that no longer holds the data must not claim to be set up
 
@@ -438,6 +465,20 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             NansenUserSession.instance(userName, "reset");
             NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+        end
+
+        function deleteProfile(~, userName)
+        %deleteProfile End the session of a profile, and remove its two directories
+
+            import nansen.internal.user.NansenUserSession
+
+            preferenceDirectory = NansenUserSession.getPrefdir(userName);
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(userName);
+
+            NansenUserSession.instance(userName, "reset");
+
+            if isfolder(userDataDirectory); rmdir(userDataDirectory, "s"); end
+            if isfolder(preferenceDirectory); rmdir(preferenceDirectory, "s"); end
         end
 
         function restorePreference(testCase, userDataDirectory)

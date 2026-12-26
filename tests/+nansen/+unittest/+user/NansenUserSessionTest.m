@@ -171,9 +171,12 @@ classdef NansenUserSessionTest < matlab.unittest.TestCase
             testCase.addTeardown(@() warning(warnState));
 
             % Teardown runs in reverse order: reset the session, and only
-            % then remove the preference directory it wrote to. The
-            % directory does not exist yet, so guard against a failure
-            % before it is created.
+            % then remove the preference directory it wrote to and the
+            % user data directory it created. The directories do not
+            % exist yet, so guard against a failure before they are
+            % created.
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(userName);
+            testCase.addTeardown(@() removeDirectoryIfPresent(userDataDirectory));
             testCase.addTeardown(@() removeDirectoryIfPresent(profileDirectory));
             testCase.addTeardown(@() NansenUserSession.instance("", "reset"));
 
