@@ -597,8 +597,10 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
                     error('NANSEN:Session:InvalidRootPath', ...
                         'The specified rootpath does not match any rootpaths in the data location model')
                 end
+                % Two root paths can have the same path text. The first one
+                % is taken.
                 obj.DataLocation = obj.DataLocationModel.setRootPathFields( ...
-                    obj.DataLocation, find(i), dlItem, find(isMatch));
+                    obj.DataLocation, find(i), dlItem, find(isMatch, 1));
 
                 eventData = uiw.event.EventData('Property', 'DataLocation', 'NewValue', obj.DataLocation);
                 obj.notify('PropertyChanged', eventData)
@@ -633,8 +635,10 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
                         if ~strcmp( oldRootDir, newRootDir )
                             thisModel = obj.DataLocationModel.getItem(i);
 
-                            % Find the uid of the new root directory
-                            rootIdx = find(strcmp({thisModel.RootPath.Value}, newRootDir));
+                            % Find the uid of the new root directory. Two
+                            % root paths can have the same path text; the
+                            % first one is taken.
+                            rootIdx = find(strcmp({thisModel.RootPath.Value}, newRootDir), 1);
                             obj.DataLocation = obj.DataLocationModel.setRootPathFields( ...
                                 obj.DataLocation, i, thisModel, rootIdx);
 

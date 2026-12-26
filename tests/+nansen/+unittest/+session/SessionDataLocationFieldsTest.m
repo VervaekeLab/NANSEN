@@ -66,6 +66,19 @@ classdef SessionDataLocationFieldsTest < matlab.unittest.TestCase
             stored(1).(fieldName) = value;
             entry.DataLocation = testCase.Model.expandDataLocationInfo(stored);
         end
+
+        function addRootPathEqualToTheSecond(testCase)
+        %addRootPathEqualToTheSecond Add a third root path with the second one's path
+        %
+        %   The model accepts root paths with the same path under different
+        %   keys.
+            rootPaths = testCase.Item.RootPath;
+            rootPaths(3) = rootPaths(2);
+            rootPaths(3).Key = nansen.util.getuuid();
+            testCase.Model.modifyDataLocation(testCase.Item.Name, 'RootPath', rootPaths);
+            testCase.addTeardown(@() testCase.Model.modifyDataLocation( ...
+                testCase.Item.Name, 'RootPath', testCase.Item.RootPath))
+        end
     end
 
     methods (Test)
@@ -156,6 +169,18 @@ classdef SessionDataLocationFieldsTest < matlab.unittest.TestCase
                 'NANSEN:Session:InvalidRootPath')
         end
 
+        function testUpdateRootDirPathTakesTheFirstOfEqualRootPaths(testCase)
+            testCase.addRootPathEqualToTheSecond()
+            session = testCase.Session;
+
+            session.updateRootDirPath(testCase.Item.Name, testCase.SecondRootPath)
+
+            dataLocation = session.DataLocation(1);
+            testCase.verifyEqual(dataLocation.RootUid, testCase.Item.RootPath(2).Key)
+            testCase.verifyEqual(dataLocation.RootPath, testCase.SecondRootPath)
+            testCase.verifyEqual(dataLocation.RootIdx, 2)
+        end
+
         function testUpdateRootDirSelectsTheNamedRoot(testCase)
             session = testCase.Session;
             newRoots = struct(testCase.Item.Name, struct('RootPath', testCase.SecondRootPath));
@@ -177,6 +202,19 @@ classdef SessionDataLocationFieldsTest < matlab.unittest.TestCase
             session.updateRootDir(newRoots)
 
             testCase.verifyEqual(session.DataLocation(1).RootIdx, 2)
+        end
+
+        function testUpdateRootDirTakesTheFirstOfEqualRootPaths(testCase)
+            testCase.addRootPathEqualToTheSecond()
+            session = testCase.Session;
+            newRoots = struct(testCase.Item.Name, struct('RootPath', testCase.SecondRootPath));
+
+            session.updateRootDir(newRoots)
+
+            dataLocation = session.DataLocation(1);
+            testCase.verifyEqual(dataLocation.RootUid, testCase.Item.RootPath(2).Key)
+            testCase.verifyEqual(dataLocation.RootPath, testCase.SecondRootPath)
+            testCase.verifyEqual(dataLocation.RootIdx, 2)
         end
 
         function testValidatingPathsFillsAStoredDataLocation(testCase)
