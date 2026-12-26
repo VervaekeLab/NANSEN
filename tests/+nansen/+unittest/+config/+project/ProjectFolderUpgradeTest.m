@@ -1,10 +1,11 @@
 classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
-    %ProjectFolderUpgradeTest What a failed upgrade of a project folder leaves behind
+    %ProjectFolderUpgradeTest What the upgrade of a project folder leaves behind
     %
     %   The upgrade removes a project from the catalog before it creates the
     %   project again in the current layout. A failure has to put the entry
     %   back, or the project can no longer be reached from the project
-    %   manager and its upgrade is never tried again.
+    %   manager and its upgrade is never tried again. A success has to keep
+    %   the settings of the project.
     %
     %   A hyphen makes a project name invalid as a package folder, so
     %   createProject fails for such a name after the project has been
@@ -19,6 +20,9 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
     end
 
     properties (Constant)
+        CustomDataLocationName = 'CustomRawdata'
+        CustomVariableName = 'customVariable'
+        TwoPhotonModuleName = "nansen.module.ophys.twophoton"
         InstallationProblem = "A problem that the test reports"
     end
 
@@ -176,9 +180,113 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             testCase.verifyTrue(testCase.hasOldLayout(projectFolder))
             testCase.verifyEmpty(listUpgradeBackups(projectName))
         end
+
+        function testUpgradeKeepsDataLocations(testCase)
+        %testUpgradeKeepsDataLocations The catalog of the project is used
+        %
+        %   createProject writes new catalogs before the catalogs of the
+        %   project are copied in, and a model uses a json file whenever
+        %   there is one. DataLocationModel can only be constructed for the
+        %   current project, so the files are checked here.
+
+            [~, projectFolder] = testCase.createUpgradableProject();
+
+            testCase.upgrade(projectFolder)
+
+            configurationFolder = fullfile(projectFolder, 'configurations');
+            testCase.verifyFalse(isfile(fullfile(configurationFolder, 'datalocation_settings.json')))
+
+            S = load(fullfile(configurationFolder, 'datalocation_settings.mat'));
+            testCase.verifyEqual(S.Data(1).Name, testCase.CustomDataLocationName)
+        end
+
+        function testUpgradeKeepsDataVariables(testCase)
+            [projectName, projectFolder] = testCase.createUpgradableProject();
+
+            testCase.upgrade(projectFolder)
+
+            project = testCase.ProjectManager.getProjectObject(projectName);
+            variableNames = {project.VariableModel.Data.VariableName};
+            testCase.verifyTrue(any(strcmp(variableNames, testCase.CustomVariableName)))
+        end
+
+        function testUpgradeKeepsTwoPhotonModule(testCase)
+        %testUpgradeKeepsTwoPhotonModule The module is listed and loaded
+        %
+        %   A project in the old layout lists no modules, and all of them
+        %   used this one.
+
+            [projectName, projectFolder] = testCase.createUpgradableProject();
+
+            testCase.upgrade(projectFolder)
+
+            project = testCase.ProjectManager.getProjectObject(projectName);
+            includedModules = string({project.IncludedModules.ID});
+            testCase.verifyTrue(any(includedModules == testCase.TwoPhotonModuleName))
+        end
+
+        function testUpgradeFailsWhenNewCatalogStays(testCase)
+        %testUpgradeFailsWhenNewCatalogStays A catalog that stays would be loaded
+        %
+        %   delete warns and returns when it can not remove a file, as for
+        %   a file that another program holds open on Windows. The stand-in
+        %   for delete leaves the new data location catalog in place.
+
+            [~, projectFolder] = testCase.createUpgradableProject();
+            testCase.stubDeleteOfFile("datalocation_settings.json")
+
+            exception = testCase.captureUpgradeError(projectFolder);
+
+            testCase.verifyEqual(string(exception.identifier), ...
+                "NANSEN:ProjectManager:CatalogNotReplaced")
+            testCase.verifyTrue(testCase.hasOldLayout(projectFolder))
+        end
+
+        function testNewCatalogStaysWithoutOldOne(testCase)
+        %testNewCatalogStaysWithoutOldOne A catalog is only replaced by a copy
+
+            [projectName, projectFolder] = testCase.createUpgradableProject();
+            delete(fullfile(projectFolder, 'Configurations', 'filepath_settings.mat'))
+
+            testCase.upgrade(projectFolder)
+
+            project = testCase.ProjectManager.getProjectObject(projectName);
+            testCase.verifyTrue(endsWith(string(project.VariableModel.FilePath), ".json"))
+        end
     end
 
     methods (Access = private)
+
+        function [projectName, projectFolder] = createUpgradableProject(testCase)
+        %createUpgradableProject Create a catalogued project in the old layout
+        %
+        %   The project has the folders that the upgrade copies, and a
+        %   data location and a variable that a new project does not have.
+
+            [projectName, projectFolder] = testCase.createOldFormatProject("upgrade_test");
+            testCase.ProjectManager.addProject(projectName, 'A project', projectFolder)
+
+            mkdir(fullfile(projectFolder, 'Session Methods', ['+', projectName]))
+            mkdir(fullfile(projectFolder, 'Metadata Tables', ['+', projectName], '+tablevar'))
+
+            configurationFolder = fullfile(projectFolder, 'Configurations');
+            mkdir(configurationFolder)
+
+            dataLocationFile = fullfile(configurationFolder, 'datalocation_settings.mat');
+            nansen.config.initializeDataLocationModel(dataLocationFile);
+            S = load(dataLocationFile);
+            S.Data(1).Name = testCase.CustomDataLocationName;
+            save(dataLocationFile, '-struct', 'S')
+
+            variableFile = fullfile(configurationFolder, 'filepath_settings.mat');
+            variableModel = nansen.config.varmodel.VariableModel(variableFile);
+            variableModel.insertItem(variableModel.getDefaultItem(testCase.CustomVariableName));
+            variableModel.save()
+        end
+
+        function upgrade(testCase, projectFolder)
+            nansen.internal.refactor.reorganizeProjectFolder(projectFolder, testCase.ProjectManager)
+        end
 
         function selectProject(testCase, projectName)
         %selectProject Make a project the current one
@@ -212,6 +320,39 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
                 % The error is the result that the caller inspects
             end
             testCase.fatalAssertNotEmpty(exception, "The upgrade did not fail")
+        end
+
+        function stubDeleteOfFile(testCase, fileName)
+        %stubDeleteOfFile Make delete leave files with the given name in place
+        %
+        %   The stand-in warns as delete does for a file that it can not
+        %   remove, and deletes any other file.
+
+            arguments
+                testCase
+                fileName (1,1) string
+            end
+
+            import matlab.unittest.fixtures.PathFixture
+            import matlab.unittest.fixtures.SuppressedWarningsFixture
+
+            stubFolder = fullfile(testCase.RootFolder, "delete_stub");
+            mkdir(stubFolder)
+
+            stubCode = join([ ...
+                "function delete(varargin)", ...
+                "    target = varargin{1};", ...
+                "    if (ischar(target) || isstring(target)) && endsWith(target, """ + fileName + """)", ...
+                "        warning(""MATLAB:DELETE:Permission"", ""File not found or permission denied."")", ...
+                "    else", ...
+                "        builtin(""delete"", varargin{:})", ...
+                "    end", ...
+                "end"], newline);
+            utility.filewrite(char(fullfile(stubFolder, "delete.m")), char(stubCode))
+
+            % MATLAB warns about a function with the name of a built-in one
+            testCase.applyFixture(SuppressedWarningsFixture("MATLAB:dispatcher:nameConflict"));
+            testCase.applyFixture(PathFixture(char(stubFolder)));
         end
 
         function stubInstallationCheck(testCase, problems)
