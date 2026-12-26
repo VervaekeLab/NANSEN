@@ -430,8 +430,9 @@ function levels = compositeIdentityLevels(mapping, keys, layout, sessionIndex, s
 %
 %   A part given by a fixed rule is not in the path and is left out.
 %   Returns empty, with a report, when a part is read otherwise than from
-%   one level at or above the session level, and when the session level
-%   is a level of files: the whole name of a file holds its extension and
+%   one level at or above the session level, when every part is fixed and
+%   the session has no ancestor level, and when the session level is a
+%   level of files: the whole name of a file holds its extension and
 %   whatever tells the files of one session apart, so each file would
 %   become a session of its own.
 
@@ -475,6 +476,10 @@ function levels = compositeIdentityLevels(mapping, keys, layout, sessionIndex, s
     ancestorTypes = levelTypes(1:sessionIndex-1);
     ancestorLevels = find(ancestorTypes ~= "" & ancestorTypes ~= sessionEntity);
     levels = unique([levels, ancestorLevels]);
+
+    report.add(where + ".metadataMapping[" + strjoin(keys, ", ") + "]", ...
+        "No part of the composite session identity is read from the path, and no entity level is " + ...
+        "above the session level; the Session ID is left unset.", isempty(levels))
 end
 
 function tf = hasJoinedSessionId(item)
@@ -508,6 +513,10 @@ function variables = convertFilePatternsBelowSession(levels, item, where, identi
 %   through them become variables. The first level that is neither a
 %   fixed folder nor a level of files ends the walk; it and the levels
 %   below it are dropped.
+%
+%   NANSEN finds the file of a variable by its file pattern alone, so the
+%   matchPattern and excludePatterns of these levels are reported and not
+%   applied.
     variables = struct.empty;
     subfolders = strings(1, 0);
     for j = 1:numel(levels)
@@ -515,6 +524,15 @@ function variables = convertFilePatternsBelowSession(levels, item, where, identi
         levelWhere = where + ".entityLayout[" + string(level.name) + "]";
         isFile = string(getOr(level, 'fileSystemType', 'folder')) == "file";
         isFixedFolder = ~isFile && isfield(level, 'fixedName') && ~getOr(level, 'isVariable', true);
+
+        hasFilePatterns = (isFile || isFixedFolder) && ~isempty(asList(level, 'filePatterns'));
+        report.add(levelWhere + ".matchPattern", "Not applied: NANSEN finds the files of a level " + ...
+            "below the session by their file patterns only, so it also finds a file that a file " + ...
+            "pattern matches and the level's matchPattern does not.", ...
+            hasFilePatterns && isFile && isfield(level, 'matchPattern'))
+        report.add(levelWhere + ".excludePatterns", "Not applied: NANSEN finds the files of a level " + ...
+            "below the session by their file patterns only, so it also finds an excluded file that " + ...
+            "a file pattern matches.", hasFilePatterns && ~isempty(asList(level, 'excludePatterns')))
 
         if isFixedFolder
             subfolders(end+1) = string(level.fixedName); %#ok<AGROW>

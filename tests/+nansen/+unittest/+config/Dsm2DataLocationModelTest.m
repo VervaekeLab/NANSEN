@@ -404,6 +404,18 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             end
         end
 
+        function testTokenAfterApproximatedElementIsNotAQuantifier(testCase)
+            % Braces with a name are a token, also after a . or a class
+            convert = @(p) nansen.config.dloc.dsmconversion.convertFilePatternToWildcard(p, "session_id");
+
+            [~, ~, isConverted] = convert("^{session_id}.{run_number}\.nii$");
+            testCase.verifyFalse(isConverted, 'run_number names no identity field of the session.')
+
+            [expression, ~, isConverted] = convert("^sub\d{2}.{session_id}\.nii$");
+            testCase.verifyTrue(isConverted)
+            testCase.verifyEqual(expression, "^sub*.nii$")
+        end
+
         function testApproximationMatchingEveryFileIsRefused(testCase)
             [expression, ~, isConverted] = nansen.config.dloc.dsmconversion.convertFilePatternToWildcard( ...
                 "^{session_id}\.\d$", "session_id");
@@ -440,7 +452,7 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 'The experiment level, the monkey level (an ancestor) and the day level.')
             testCase.verifyEqual(rule.Separator, '_')
 
-            sessionId = testCase.sessionIdOf(rule, '/data/association/PRE_stim/m1/d1', 3);
+            sessionId = testCase.sessionIdOf(rule, fullfile('data', 'association', 'PRE_stim', 'm1', 'd1'), 3);
             testCase.verifyEqual(sessionId, 'PRE_stim_m1_d1')
             testCase.verifyTrue(any(contains(report.Reason, "the Session ID joins the names of levels")))
             testCase.verifyFalse(any(contains(report.Reason, "NANSEN needs a single id field")))
@@ -455,8 +467,27 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
             rule = localizer.MetaDataDef(strcmp({localizer.MetaDataDef.VariableName}, 'Session ID'));
             testCase.verifyEqual(rule.SubfolderLevel, [1 2])
-            testCase.verifyEqual(testCase.sessionIdOf(rule, '/data/localizer/m2/d1', 2), 'm2_d1')
+            testCase.verifyEqual(testCase.sessionIdOf(rule, fullfile('data', 'localizer', 'm2', 'd1'), 2), 'm2_d1')
             testCase.verifyTrue(any(contains(report.Element, "dataLocations[localizer].metadataMapping[experiment]")))
+        end
+
+        function testCompositeIdentityOfFixedPartsOnlyIsReported(testCase)
+            % The session level is the only level and both parts of the
+            % identity are fixed, so no folder name is left to join
+            model = jsondecode(scanningDayModel());
+            localizer = model.dataLocations(2);
+            localizer.filesystemSource.entityLayout = localizer.filesystemSource.entityLayout(2);
+            fixed = @(key, value) struct('metadataRef', key, 'extraction', struct('method', 'fixed', 'value', value));
+            localizer.filesystemSource.metadataMapping = {fixed('experiment', 'localizer'), fixed('day_number', '1')};
+            model.dataLocations = localizer;
+
+            [dataLocations, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model, ...
+                SessionEntity="scanning_day");
+
+            rule = dataLocations.MetaDataDef(strcmp({dataLocations.MetaDataDef.VariableName}, 'Session ID'));
+            testCase.verifyEmpty(rule.SubfolderLevel)
+            isRow = report.Element == "dataLocations[localizer].metadataMapping[experiment, day_number]";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "the Session ID is left unset")))
         end
 
         function testUnreadablePartOfCompositeIdentityIsReportedOnce(testCase)
