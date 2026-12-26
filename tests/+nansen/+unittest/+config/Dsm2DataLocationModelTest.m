@@ -90,6 +90,17 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
     methods (Test)
 
+        function model = twoEnvironmentsModel(~)
+        %twoEnvironmentsModel The decoded model with root paths for two environments, to modify in a test
+        %
+        %   The data location raw has a path for windows-lab and two for
+        %   mac-analysis, processed has one for mac-analysis, and
+        %   mac-analysis is the active environment.
+            fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
+                '+fixture', 'datasetstructure', 'two-environments.json');
+            model = jsondecode(fileread(fixture));
+        end
+
         function testOneReadOnlyLocationOfFiles(testCase)
             dataLocation = testCase.DataLocations;
             testCase.verifyNumElements(dataLocation, 1)
@@ -191,6 +202,50 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
         function testSessionEntityWithoutALevelIsReported(testCase)
             % A cell has no folder or file of its own, so NANSEN could not
+        function testRootPathsOfActiveEnvironmentAreConverted(testCase)
+            % NANSEN scans every root path of a data location, so a path
+            % of another computer must not become one.
+            [dataLocations, ~, report] = ...
+                nansen.config.dloc.dsm2DataLocationModel(testCase.twoEnvironmentsModel());
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, ...
+                {'/Volumes/DATA/TwoPhoton', '/Volumes/MIRROR/TwoPhoton'}, ...
+                'The paths of the active environment, the lower priority value first.')
+            processed = dataLocations(strcmp({dataLocations.Name}, 'processed'));
+            testCase.verifyEqual({processed.RootPath.Value}, {'/Volumes/DATA/Processed/TwoPhoton'})
+
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows]";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "environment 'windows-lab'")))
+            testCase.verifyFalse(any(contains(report.Element, "rootStoragePaths[analysis-mac]")), ...
+                'A converted root path is not in the report.')
+        end
+
+        function testDataLocationWithoutPathForActiveEnvironmentIsReported(testCase)
+            model = testCase.twoEnvironmentsModel();
+            model.preferences.environmentIdentifier = 'windows-lab';
+
+            [dataLocations, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, {'D:\Data\TwoPhoton'})
+            processed = dataLocations(strcmp({dataLocations.Name}, 'processed'));
+            testCase.verifyEmpty(processed.RootPath)
+            isRow = report.Element == "dataLocations[processed].rootStoragePaths";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "has no root path")))
+        end
+
+        function testAllRootPathsAreConvertedWithoutActiveEnvironment(testCase)
+            model = rmfield(testCase.twoEnvironmentsModel(), 'preferences');
+
+            [dataLocations, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyNumElements(raw.RootPath, 3)
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
+        end
+
             % find it on disk as a session.
             fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
                 '+fixture', 'datasetstructure', 'garad-2022.json');
