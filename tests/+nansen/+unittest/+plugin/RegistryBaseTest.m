@@ -229,6 +229,35 @@ classdef RegistryBaseTest < matlab.unittest.TestCase
             function incr(); removedCount = removedCount + 1; end
         end
 
+        function testReconcileEmitsPluginChangedOnModifiedEntry(testCase)
+        %testReconcileEmitsPluginChangedOnModifiedEntry A changed entry gives one PluginChanged event
+        %
+        %   The source holds two entries, and one of them gets a new field
+        %   value before the second scan. The event carries the new entry.
+            reg = nansen.unittest.plugin.helper.ConcreteRegistry();
+            dirA = testCase.makeSourceDir('A', {'Alpha', 'Beta'});
+            reg.addSource("src-a", dirA);
+            reg.reconcile();
+
+            changedEventData = nansen.plugin.base.PluginEventData.empty;
+            addlistener(reg, 'PluginChanged', @(~, evtData) recordEventData(evtData));
+
+            loaded = load(fullfile(dirA, 'plugins.mat'), 'plugins');
+            plugins = loaded.plugins;
+            plugins(2).Source = "modified";
+            save(fullfile(dirA, 'plugins.mat'), 'plugins')
+            reg.markStale()
+            reg.list();
+
+            testCase.verifyNumElements(changedEventData, 1)
+            testCase.verifyEqual(changedEventData.PluginId, "Beta")
+            testCase.verifyEqual(changedEventData.Entry.Source, "modified")
+
+            function recordEventData(evtData)
+                changedEventData(end+1) = evtData;
+            end
+        end
+
         function testReconcileEmitsPluginRegistryReconciled(testCase)
             reg = nansen.unittest.plugin.helper.ConcreteRegistry();
             reconciledCount = 0;

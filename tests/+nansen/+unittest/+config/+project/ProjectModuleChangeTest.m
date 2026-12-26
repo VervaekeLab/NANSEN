@@ -10,7 +10,8 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
     %   The tests run inside a temporary project, which includes only the
     %   core module. The two modules they add are created in a temporary
     %   folder. Their file adapters are defined by fileadapter.json files.
-    %   Each module has one adapter.
+    %   Both modules have an adapter named RegistryTestAdapter, and the
+    %   first module has an adapter with the name of a core module adapter.
     %
     %   Run tests:
     %       runtests('nansen.unittest.config.project.ProjectModuleChangeTest')
@@ -19,6 +20,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
         ModuleName = 'nansentest.registrymodule'
         SecondModuleName = 'nansentest.secondmodule'
         AdapterName = "RegistryTestAdapter"
+        CoreAdapterName = "MatFile"
     end
 
     properties
@@ -36,7 +38,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
 
             folderFixture = testCase.applyFixture(TemporaryFolderFixture);
             testCase.createModule(folderFixture.Folder, testCase.ModuleName, ...
-                testCase.AdapterName)
+                [testCase.AdapterName, testCase.CoreAdapterName])
             testCase.createModule(folderFixture.Folder, testCase.SecondModuleName, ...
                 testCase.AdapterName)
 
@@ -103,6 +105,41 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string([includedModules.ID]), ...
                 [string(testCase.ModuleName), coreModuleName])
             testCase.verifyNotEmpty(testCase.Project.FileAdapterRegistry.get(testCase.AdapterName))
+        end
+
+        function testModuleAdapterReplacesCoreAdapter(testCase)
+        %testModuleAdapterReplacesCoreAdapter A module has priority over the core module
+            registry = testCase.Project.FileAdapterRegistry;
+            coreEntry = registry.get(testCase.CoreAdapterName);
+            testCase.assertNotEmpty(coreEntry)
+
+            testCase.Project.setOptionalModules({testCase.ModuleName})
+
+            entry = registry.get(testCase.CoreAdapterName);
+            testCase.verifyTrue(startsWith(entry.FunctionName, testCase.ModuleName + "."))
+            testCase.verifyNotEqual(entry.FunctionName, coreEntry.FunctionName)
+        end
+
+        function testLastAddedModuleReplacesEarlierModuleAdapter(testCase)
+        %testLastAddedModuleReplacesEarlierModuleAdapter A new module goes before the other modules
+            testCase.Project.setOptionalModules({testCase.ModuleName, testCase.SecondModuleName})
+
+            entry = testCase.Project.FileAdapterRegistry.get(testCase.AdapterName);
+            testCase.verifyTrue(startsWith(entry.FunctionName, testCase.SecondModuleName + "."))
+        end
+
+        function testProjectAdapterReplacesModuleAdapter(testCase)
+        %testProjectAdapterReplacesModuleAdapter The project's own folder has the highest priority
+            registry = testCase.Project.FileAdapterRegistry;
+            projectAdapterFolder = testCase.createFileAdapter( ...
+                testCase.Project.getFileAdapterFolder(), testCase.AdapterName);
+            testCase.addTeardown(@() registry.markStale())
+            testCase.addTeardown(@() rmdir(projectAdapterFolder, 's'))
+
+            testCase.Project.setOptionalModules({testCase.ModuleName})
+
+            entry = registry.get(testCase.AdapterName);
+            testCase.verifyTrue(startsWith(entry.FunctionName, string(testCase.Project.Name) + "."))
         end
     end
 
