@@ -16,6 +16,7 @@ classdef CreateDataVariableDialogTest < matlab.unittest.TestCase
         AnswerKey = 'CreateDataVariableTestAnswer'
         SessionFolder = fullfile(filesep, 'data', 'session01')
         SessionId = 'session01'
+        SubjectId = 'subject01'
         MatchingExpression = 'traces'
     end
 
@@ -114,6 +115,39 @@ classdef CreateDataVariableDialogTest < matlab.unittest.TestCase
             testCase.verifyNumElements(problems, 1)
         end
 
+        function testPlaceholderTakesTheValueOfTheSession(testCase)
+            problems = testCase.getProblems(testCase.createValues('newVariable', '{sessionID}_traces'));
+
+            testCase.verifyEmpty(problems)
+        end
+
+        function testPlaceholderExpressionMustMatchWholeName(testCase)
+        %testPlaceholderExpressionMustMatchWholeName A part of the name is not enough
+        %   {sessionID} expands to session01, which is a part of the file
+        %   name session01_traces.dat.
+            problems = testCase.getProblems(testCase.createValues('newVariable', '{sessionID}'));
+
+            testCase.verifyNumElements(problems, 1)
+            testCase.verifySubstring(problems, "must match the whole file name")
+        end
+
+        function testUnknownPlaceholderIsRefused(testCase)
+            problems = testCase.getProblems(testCase.createValues('newVariable', '{sessionId}_traces'));
+
+            testCase.verifyNumElements(problems, 1)
+            testCase.verifySubstring(problems, "unknown placeholder: {sessionId}")
+        end
+
+        function testPlaceholderWithoutValueIsRefused(testCase)
+        %testPlaceholderWithoutValueIsRefused A session without a subject ID cannot expand {subjectID}
+            values = testCase.createValues('newVariable', '{subjectID}_traces');
+
+            problems = testCase.getProblems(values, "SubjectId", '');
+
+            testCase.verifyNumElements(problems, 1)
+            testCase.verifySubstring(problems, "The placeholder {subjectID}")
+        end
+
         function testAllProblemsAreReported(testCase)
             problems = testCase.getProblems(testCase.createValues('my variable', 'other'));
 
@@ -153,6 +187,7 @@ classdef CreateDataVariableDialogTest < matlab.unittest.TestCase
             arguments
                 testCase
                 options.SkipFields (1,:) string = string.empty
+                options.SubjectId (1,:) char = testCase.SubjectId
             end
 
             filePath = fullfile(testCase.SessionFolder, 'session01_traces.dat');
@@ -160,7 +195,7 @@ classdef CreateDataVariableDialogTest < matlab.unittest.TestCase
                 'VariableModel', testCase.Model, ...
                 'sessionID', testCase.SessionId, ...
                 'getFileNamePlaceholderValues', @() struct( ...
-                    'sessionID', testCase.SessionId, 'subjectID', 'subject01'), ...
+                    'sessionID', testCase.SessionId, 'subjectID', options.SubjectId), ...
                 'getDataLocation', @(~) struct('Uuid', 'data-location-uuid'), ...
                 'getSessionFolder', @(~) testCase.SessionFolder);
 
@@ -173,9 +208,17 @@ classdef CreateDataVariableDialogTest < matlab.unittest.TestCase
             validationFcn = editorOptions.ValidationFcn;
         end
 
-        function problems = getProblems(testCase, values)
+        function problems = getProblems(testCase, values, options)
         %getProblems Get the problems the editor would report for the values
-            testCase.createDataVariable();
+        %   SubjectId is the subject ID of the session the file belongs to.
+
+            arguments
+                testCase
+                values (1,1) struct
+                options.SubjectId (1,:) char = testCase.SubjectId
+            end
+
+            testCase.createDataVariable("SubjectId", options.SubjectId);
             getInputProblems = testCase.getRecordedValidationFcn();
 
             problems = getInputProblems(values);
