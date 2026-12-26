@@ -185,12 +185,41 @@ classdef SessionMetadataExtractionTest < matlab.unittest.TestCase
                 "Experiment Time", dataLocations), 'MATLAB:datetime:ParseErr')
         end
 
-        function testNewSessionGetsNaTForUnreadableTime(testCase)
-            testCase.setDefinition('Experiment Time', 2, 'ind', '1:10', 'HH-mm-ss')
+        function testErrorInEarlierDataLocationReachesTheCaller(testCase)
+            % The time rule of Processed, the first data location of the
+            % model, reads a folder name that holds no time. MockData gives
+            % a time, and is not tried.
+            testCase.setDefinition('Experiment Time', 2, 'ind', '1:7', 'HH-mm-ss', ...
+                DataLocationIndex=testCase.ProcessedIndex)
+            dataLocations = testCase.createDataLocations( ...
+                ProcessedSubfolders=fullfile('P11', 'session'));
+
+            testCase.verifyError(@() testCase.DataLocationModel.getMetadataValue( ...
+                "Experiment Time", dataLocations), 'MATLAB:datetime:ParseErr')
+        end
+
+        function testDateAndTimeRulesThatMatchNothingGiveNoValue(testCase)
+            testCase.setDefinition('Experiment Date', 2, 'expr', 'no-such-text', 'yyyy-MM-dd')
+            testCase.setDefinition('Experiment Time', 2, 'expr', 'no-such-text', 'HH-mm-ss')
+            dataLocations = testCase.createDataLocations();
             model = testCase.DataLocationModel;
-            rootPath = model.getItem(testCase.MockDataIndex).RootPath(1).Value;
-            sessionFolders = struct('Processed', '', 'MockData', ...
-                fullfile(rootPath, testCase.SubjectFolderName, testCase.SessionFolderName));
+
+            testCase.verifyEqual(model.getMetadataValue("Experiment Date", dataLocations), '')
+            testCase.verifyEqual(model.getMetadataValue("Experiment Time", dataLocations), '')
+        end
+
+        function testNewSessionGetsNaTForUnreadableTime(testCase)
+            % The session has a folder in both data locations. The time
+            % rule of Processed, the first one, reads a folder name that
+            % holds no time. The subject ID and the date come from
+            % MockData, which is read after it.
+            testCase.setDefinition('Experiment Time', 2, 'ind', '1:7', 'HH-mm-ss', ...
+                DataLocationIndex=testCase.ProcessedIndex)
+            model = testCase.DataLocationModel;
+            sessionFolders = struct( ...
+                'Processed', testCase.getFolderPath(testCase.ProcessedIndex, 'P11', 'session'), ...
+                'MockData', testCase.getFolderPath(testCase.MockDataIndex, ...
+                    testCase.SubjectFolderName, testCase.SessionFolderName));
 
             sessionObj = testCase.verifyWarning( ...
                 @() nansen.metadata.type.Session(sessionFolders, 'DataLocationModel', model), ...
@@ -199,7 +228,7 @@ classdef SessionMetadataExtractionTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnat(sessionObj.Time), ...
                 'A time that can not be read should give NaT.')
             testCase.verifyEqual(sessionObj.subjectID, '01', ...
-                'A time that can not be read should not stop the other values.')
+                'A time that can not be read should not stop the values of later data locations.')
             testCase.verifyEqual(sessionObj.Date, datetime(2024, 1, 15))
         end
     end
@@ -212,6 +241,20 @@ classdef SessionMetadataExtractionTest < matlab.unittest.TestCase
             sessionTable = project.MetaTableCatalog.getMetaTable('Session');
             sessionObj = nansen.metadata.type.Session(sessionTable.entries(1,:), ...
                 'DataLocationModel', testCase.DataLocationModel);
+        end
+
+        function folderPath = getFolderPath(testCase, dataLocationIndex, folderNames)
+        %getFolderPath Path of a folder below the first root path of a data location
+            arguments
+                testCase
+                dataLocationIndex (1,1) double
+            end
+            arguments (Repeating)
+                folderNames (1,:) char
+            end
+
+            rootPath = testCase.DataLocationModel.getItem(dataLocationIndex).RootPath(1).Value;
+            folderPath = fullfile(rootPath, folderNames{:});
         end
 
         function setDefinition(testCase, variableName, subfolderLevel, mode, pattern, stringFormat, options)
