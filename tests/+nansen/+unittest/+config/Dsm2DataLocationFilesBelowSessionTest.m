@@ -33,6 +33,12 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
 
             bold = variables(strcmp({variables.VariableName}, 'bold'));
             testCase.verifyEqual(bold.FileType, '.nii.gz')
+        end
+
+        function testPatternDescriptionBelowSessionBecomesVariableDescription(testCase)
+            [~, variables] = nansen.config.dloc.dsm2DataLocationModel(testCase.Model);
+
+            bold = variables(strcmp({variables.VariableName}, 'bold'));
             testCase.verifyEqual(bold.Description, 'Functional run, NIfTI')
         end
 
