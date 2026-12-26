@@ -397,6 +397,33 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 UserDataLayout.CURRENT_VERSION)
         end
 
+        function testMigrationLockIsReleasedWhenTheSessionHasStarted(testCase)
+        % A lock left behind would make every other MATLAB wait
+
+            import nansen.internal.user.NansenUserSession
+            import nansen.internal.user.UserDataLayout
+
+            % A directory without a version makes the session take the lock
+            UserDataLayout.remove(testCase.DefaultDirectory)
+
+            testCase.restartSession()
+
+            testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), ...
+                UserDataLayout.CURRENT_VERSION)
+            testCase.verifyFalse(isfile(fullfile(testCase.DefaultDirectory, testCase.LOCK_FILENAME)))
+        end
+
+        function testSessionWithNothingToMigrateDoesNotWaitForTheLock(testCase)
+        % The lock belongs to another MATLAB, so this session must neither
+        % wait for it nor remove it
+
+            lockPath = testCase.createLockFile(testCase.DefaultDirectory);
+
+            testCase.restartSession()
+
+            testCase.verifyTrue(isfile(lockPath))
+        end
+
         function testPreferenceDirectoryAsUserDataDoesNotWaitForTheLock(testCase)
         % The user data folders are then in the preference directory to
         % stay, so there is nothing to migrate
