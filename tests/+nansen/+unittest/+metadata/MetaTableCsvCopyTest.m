@@ -69,14 +69,44 @@ classdef MetaTableCsvCopyTest < matlab.unittest.TestCase
                 {'DataLocation', 'Progress', 'Notebook'}))
         end
 
-        function testTableWithoutRowsGetsCopy(testCase)
+        function testTableWithoutRowsGetsCopyWithHeader(testCase)
             % The data-location column of a table with no rows has no
-            % names to make columns from
-            metaTable = testCase.createTableInTemporaryFolder(testCase.SessionTable.entries([], :));
+            % names to make columns from. The constructor takes no table
+            % without rows, so the entries are set afterwards.
+            entries = testCase.SessionTable.entries([], :);
+            metaTable = testCase.createTableInTemporaryFolder(entries(:, []));
+            metaTable.setEntries(entries)
+            testCase.assertEqual(height(metaTable.entries), 0)
+            testCase.assertTrue(ismember('DataLocation', metaTable.entries.Properties.VariableNames))
+
+            csvFilePath = metaTable.writeCsvCopy();
+
+            header = string(strsplit(strtrim(fileread(csvFilePath)), ','));
+            testCase.verifyTrue(ismember("sessionID", header))
+            testCase.verifyFalse(any(startsWith(header, "DataLocation")))
+        end
+
+        function testTableWithoutColumnsGetsCopy(testCase)
+            % A table that was registered and never filled
+            metaTable = testCase.createTableInTemporaryFolder(table.empty);
 
             csvFilePath = metaTable.writeCsvCopy();
 
             testCase.verifyTrue(isfile(csvFilePath))
+        end
+
+        function testCellColumnWithSeveralValuesPerRowIsCopied(testCase)
+            % A table variable that is a cell row of the same length in
+            % every row is stored as a cell column with several columns,
+            % which writetable writes as one column per value
+            entries = table({'s1'; 's2'}, {'a', 'b'; 'c', 'd'}, 'VariableNames', {'sessionID', 'Pair'});
+            metaTable = testCase.createTableInTemporaryFolder(entries);
+
+            copy = readtable(metaTable.writeCsvCopy(), 'TextType', 'string', ...
+                'Delimiter', ',', 'ReadVariableNames', true);
+
+            testCase.verifyEqual(string(copy.Properties.VariableNames), ["sessionID", "Pair_1", "Pair_2"])
+            testCase.verifyEqual(copy.Pair_2, ["b"; "d"])
         end
 
         function testRowsWithDifferentDataLocationsGetPathColumns(testCase)
@@ -112,6 +142,38 @@ classdef MetaTableCsvCopyTest < matlab.unittest.TestCase
                 'NANSEN:MetaTable:CsvCopyFailed');
 
             testCase.verifyTrue(wasSaved)
+        end
+
+        function testUnreadableProjectFileWarnsAfterSave(testCase)
+            % The preference is read from the project file at each save,
+            % and the file is incomplete while another MATLAB session
+            % writes it
+            testCase.Project.setWriteMetaTableCsvCopies(true)
+            configPath = fullfile(testCase.Project.FolderPath, 'project.nansen.json');
+            configText = fileread(configPath);
+            testCase.addTeardown(@() writelines(configText, configPath))
+            writelines(configText(1:round(end/2)), configPath)
+
+            wasSaved = testCase.verifyWarning(@() testCase.SessionTable.save(true), ...
+                'NANSEN:MetaTable:CsvCopyFailed');
+
+            testCase.verifyTrue(wasSaved)
+        end
+
+        function testProjectFolderWithTrailingSeparatorGetsCopy(testCase)
+            % A project registered from the command line keeps the folder
+            % path as it was typed. The project manager is the one of the
+            % fixture's test profile.
+            projectManager = nansen.ProjectManager();
+            folderPath = testCase.Project.FolderPath;
+            testCase.addTeardown(@() projectManager.updateProjectDirectory(testCase.Project.Name, folderPath))
+            projectManager.updateProjectDirectory(testCase.Project.Name, [folderPath, filesep])
+            testCase.assertEqual(nansen.getCurrentProject().FolderPath, [folderPath, filesep])
+            testCase.Project.setWriteMetaTableCsvCopies(true)
+
+            testCase.SessionTable.save(true);
+
+            testCase.verifyTrue(isfile(testCase.CsvFilePath))
         end
 
         function testTableOutsideCurrentProjectGetsNoCopy(testCase)

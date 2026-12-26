@@ -71,7 +71,7 @@
         "rootStoragePaths": [
           {
             "identifier": "main",
-            "path": "/Users/eivihe/Data/ShareBrain/InDepthCuration/garad-2022",
+            "path": "/data/garad-2022",
             "storageType": "local"
           }
         ],

@@ -221,6 +221,11 @@ classdef Project < nansen.module.Module
         %   before loading it. With false, the default, loadData raises an
         %   error for such a file and Session.downloadDataFile downloads it.
         %
+        %   Neither happens in a parallel worker, such as a task of the
+        %   task queue: the worker can not read the NANSEN user session, so
+        %   loadData does not ask the source and finds a placeholder as an
+        %   empty file.
+        %
         %   See also setRemoteFileSource
             arguments
                 obj (1,1) nansen.config.project.Project
@@ -289,6 +294,11 @@ classdef Project < nansen.module.Module
         %   write a CSV copy of each of the project's tables next to its
         %   .mat file, so that the tables can be read without MATLAB. The
         %   default is false.
+        %
+        %   A copy is written when its table is saved, so it holds the
+        %   table as of that save. Turning the preference off stops the
+        %   writing and leaves the copies that exist in the folder, where
+        %   they no longer follow the tables.
         %
         %   See also nansen.metadata.MetaTable/writeCsvCopy
             arguments
