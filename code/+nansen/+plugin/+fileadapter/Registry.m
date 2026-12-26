@@ -10,6 +10,14 @@ classdef Registry < nansen.plugin.base.Registry
 %   nansen.dataio.listFileAdapters returns the same fields with the text
 %   as char and the file types as a cell array.
 %
+%   Callers use the first adapter listed for a file extension as the
+%   default adapter for that extension. list therefore returns the
+%   adapters in an order that does not depend on their source:
+%   sidecar-based adapters first, then class-based adapters, each sorted
+%   by FileAdapterName. The source order (see nansen.plugin.base.Registry)
+%   only decides which adapter is kept when two sources have an adapter
+%   with the same name.
+%
 %   Fields per entry:
 %       FileAdapterName     - Class name (string)
 %       FunctionName        - Full MATLAB function/package name (string)
@@ -23,7 +31,8 @@ classdef Registry < nansen.plugin.base.Registry
         function entries = list(obj, fileExtension)
         %list Return the struct array, optionally filtered by file extension.
         %
-        %   entries = list() returns all adapters.
+        %   entries = list() returns all adapters, sidecar-based adapters
+        %     first, then class-based adapters, each sorted by name.
         %   entries = list(fileExtension) filters to adapters that support the
         %     given extension (with or without a leading dot).
             arguments
@@ -32,7 +41,12 @@ classdef Registry < nansen.plugin.base.Registry
             end
             entries = list@nansen.plugin.base.Registry(obj);
 
-            if fileExtension == "" || isempty(entries)
+            if isempty(entries)
+                return
+            end
+            entries = obj.sortForListing(entries);
+
+            if fileExtension == ""
                 return
             end
 
@@ -90,6 +104,15 @@ classdef Registry < nansen.plugin.base.Registry
     end
 
     methods (Access = private)
+        function entries = sortForListing(~, entries)
+        %sortForListing Order entries with sidecar-based adapters first, each kind by name.
+            [~, nameOrder] = sort([entries.FileAdapterName]);
+            entries = entries(nameOrder);
+
+            isSidecarBased = [entries.IsDynamic];
+            entries = [entries(isSidecarBased), entries(~isSidecarBased)];
+        end
+
         function entries = normalizeEntries(~, entries)
         %normalizeEntries Keep file adapter metadata text fields as strings.
             for i = 1:numel(entries)

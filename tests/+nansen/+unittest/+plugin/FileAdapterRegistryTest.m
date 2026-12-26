@@ -4,7 +4,7 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
 %   Each test writes its sources to a temporary folder, so no Project
 %   object is needed. The tests cover discovery of sidecar-based adapters
 %   and of a class-based adapter, filtering by file extension, precedence
-%   between sources, and the char and cell fields that
+%   between sources, the order of the list, and the char and cell fields that
 %   nansen.dataio.listFileAdapters returns. listFileAdapters is given a
 %   struct with a FileAdapterRegistry field in place of a project.
 %
@@ -151,6 +151,33 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
 
             testCase.verifyEqual([entries.FileAdapterName], "ClassAdapter")
             testCase.verifyFalse(entries.IsDynamic)
+        end
+
+        function testListOrderIsSidecarFirstThenByName(testCase)
+        %testListOrderIsSidecarFirstThenByName The list order does not follow the source order
+        %
+        %   Callers use the first adapter listed for a file extension as the
+        %   default. The class-based adapter is in the source with the
+        %   highest priority and has the first name, and is listed last.
+            import matlab.unittest.fixtures.PathFixture
+
+            [codeFolder, projectSource] = testCase.makeClassAdapterSource('AlphaClassAdapter', 'mat');
+            moduleSource = testCase.makeSidecarSource('module', 'ZuluSidecar', 'mat');
+            coreSource = testCase.makeSidecarSource('core', 'MikeSidecar', 'mat');
+            testCase.applyFixture(PathFixture(codeFolder));
+
+            reg = nansen.plugin.fileadapter.Registry();
+            reg.pinTop("project", projectSource);
+            reg.addSource("module", moduleSource);
+            reg.pinBottom("core", coreSource);
+
+            entries = reg.list("mat");
+            testCase.verifyEqual([entries.FileAdapterName], ...
+                ["MikeSidecar", "ZuluSidecar", "AlphaClassAdapter"])
+
+            projectStub = struct('FileAdapterRegistry', reg);
+            fileAdapterList = nansen.dataio.listFileAdapters("mat", Project=projectStub);
+            testCase.verifyEqual(fileAdapterList(1).FileAdapterName, 'MikeSidecar')
         end
 
         function testListFileAdaptersReturnsCharAndCellFields(testCase)
