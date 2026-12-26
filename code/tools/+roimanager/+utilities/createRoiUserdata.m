@@ -4,8 +4,6 @@ function [roiImages, roiStats] = createRoiUserdata(roiArray, imArray, dff)
 %   Todo: organize this and make part of roimanager. Also standardize with
 %   autosegmentSoma
 %   Todo: create templatesfor ringW & diskW
-    import roimanager.*
-
     if nargin < 3
         % Add average images of roi
         f = nansen.module.twophoton.roisignals.extractF(imArray, roiArray);
@@ -13,9 +11,10 @@ function [roiImages, roiStats] = createRoiUserdata(roiArray, imArray, dff)
         dff = dff'; % NOTE: Should be nrois x nsamples
     end
 
-    roiImA = autosegment.extractRoiImages(imArray, roiArray, dff);
-    roiImB = autosegment.extractRoiImages(imArray, roiArray, dff, 'ImageType', 'peak dff');
-    roiImC = autosegment.extractRoiImages(imArray, roiArray, dff, 'ImageType', 'correlation');
+    roiImA = nansen.module.twophoton.roi.extractRoiImages(imArray, roiArray, dff);
+    roiImB = nansen.module.twophoton.roi.extractRoiImages(imArray, roiArray, dff, 'ImageType', 'peak dff');
+    roiImC = nansen.module.twophoton.roi.extractRoiImages(imArray, roiArray, dff, ...
+        'ImageType', 'correlation');
 %         roiImD = extractRoiImages(imArray, roiArray, dff, 'ImageType', 'enhanced correlation');
 
     roiArray = roiArray.addImage(roiImA);
@@ -35,5 +34,5 @@ function [roiImages, roiStats] = createRoiUserdata(roiArray, imArray, dff)
 
     roiImages = struct('enhancedAverage', roiImA, 'peakDff', roiImB, 'correlation', roiImC);%, 'enhancedCorrelation', roiImD);
 
-    roiStats = autosegment.calculateRoiStats(roiArray, roiImages, dff, ringW, diskW);
+    roiStats = nansen.module.twophoton.roi.calculateRoiStats(roiArray, roiImages, dff, ringW, diskW);
 end
