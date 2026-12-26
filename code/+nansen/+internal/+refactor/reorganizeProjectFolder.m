@@ -15,16 +15,18 @@ function reorganizeProjectFolder(projectFolderPath, projectManager)
 %       configs
 %
 %   If a step fails, the project folder is restored from the backup, a
-%   project that was in the catalog is put back there, and the error is
-%   rethrown. The folder then still has the old layout, so the upgrade can
-%   be tried again. If the folder or the catalog entry can not be put back,
-%   the error NANSEN:ProjectManager:ProjectRollbackFailed is thrown instead,
-%   and its message names the backup folder.
+%   project that was in the catalog is put back there, a project that was
+%   the current one is selected again, and the error is rethrown. The
+%   folder then still has the old layout, so the upgrade can be tried
+%   again. If the folder, the catalog entry or the selection can not be
+%   put back, the error NANSEN:ProjectManager:ProjectRollbackFailed is
+%   thrown instead, and its message names the backup folder.
 
     % Make backup
     projectFolderPathBackup = backupProjectFolder(projectFolderPath);
 
     removedCatalogEntry = struct.empty;
+    deselectedProjectName = '';
 
     try
         % Load old project configuration file
@@ -37,6 +39,7 @@ function reorganizeProjectFolder(projectFolderPath, projectManager)
         if strcmp(projectManager.CurrentProject, name)
             wasCurrent = true;
             projectManager.changeProject('')
+            deselectedProjectName = name;
         end
 
         % Remove project from projectManager
@@ -93,7 +96,7 @@ function reorganizeProjectFolder(projectFolderPath, projectManager)
         end
     catch upgradeError
         rollbackErrors = undoUpgrade(projectManager, removedCatalogEntry, ...
-            projectFolderPath, projectFolderPathBackup);
+            projectFolderPath, projectFolderPathBackup, deselectedProjectName);
 
         if ~isempty(rollbackErrors)
             throwRollbackFailure(upgradeError, rollbackErrors, projectFolderPathBackup)
@@ -103,10 +106,11 @@ function reorganizeProjectFolder(projectFolderPath, projectManager)
     end
 end
 
-function rollbackErrors = undoUpgrade(projectManager, catalogEntry, projectFolderPath, backupFolderPath)
-%undoUpgrade Put a removed catalog entry and the project folder back
+function rollbackErrors = undoUpgrade(projectManager, catalogEntry, projectFolderPath, ...
+        backupFolderPath, deselectedProjectName)
+%undoUpgrade Put a removed catalog entry, the project folder and the selection back
 %
-%   Each step runs also when the other one fails. A project whose folder
+%   Each step runs also when an earlier one fails. A project whose folder
 %   can not be restored is then still listed and reported as missing, and
 %   a catalog that refuses the entry does not cost the project its folder.
 %
@@ -118,6 +122,7 @@ function rollbackErrors = undoUpgrade(projectManager, catalogEntry, projectFolde
         catalogEntry struct
         projectFolderPath (1,1) string
         backupFolderPath (1,1) string
+        deselectedProjectName (1,:) char
     end
 
     rollbackErrors = {};
@@ -130,6 +135,12 @@ function rollbackErrors = undoUpgrade(projectManager, catalogEntry, projectFolde
 
     try
         restoreProjectFolder(projectFolderPath, backupFolderPath)
+    catch rollbackError
+        rollbackErrors{end+1} = rollbackError;
+    end
+
+    try
+        restoreCurrentProject(projectManager, deselectedProjectName)
     catch rollbackError
         rollbackErrors{end+1} = rollbackError;
     end
@@ -151,6 +162,28 @@ function restoreCatalogEntry(projectManager, catalogEntry)
     end
 
     projectManager.addProject(catalogEntry.Name, catalogEntry.Description, catalogEntry.Path)
+end
+
+function restoreCurrentProject(projectManager, deselectedProjectName)
+%restoreCurrentProject Select the project that the upgrade deselected
+%
+%   createProject selects the project again, so the selection is missing
+%   only when the upgrade failed before createProject had done that. A
+%   project that could not be put back in the catalog can not be selected,
+%   and that failure is reported by the step that restores the entry.
+
+    arguments
+        projectManager (1,1) nansen.config.project.ProjectManager
+        deselectedProjectName (1,:) char
+    end
+
+    if isempty(deselectedProjectName) ...
+            || strcmp(projectManager.CurrentProject, deselectedProjectName) ...
+            || ~projectManager.containsProject(deselectedProjectName)
+        return
+    end
+
+    projectManager.changeProject(deselectedProjectName)
 end
 
 function restoreProjectFolder(projectFolderPath, backupFolderPath)
