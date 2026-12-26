@@ -557,6 +557,11 @@ function variables = convertFilePatternsBelowSession(levels, item, where, identi
 end
 
 function text = subfolderText(subfolders)
+%subfolderText The subfolders of the session folder for a report, "" for the session folder itself
+    arguments
+        subfolders (1,:) string
+    end
+
     if isempty(subfolders)
         text = "";
     else
@@ -571,15 +576,20 @@ function variables = convertFilePatterns(level, item, where, identityKeys, repor
 %   the {tokens} a file pattern may use in place of a wildcard. subfolder
 %   is the folder below the session folder where the files are, "" for
 %   files in the session folder.
+    arguments
+        level (1,1) struct
+        item (1,1) struct
+        where (1,1) string
+        identityKeys (1,:) string
+        report (1,1) nansen.config.dloc.dsmconversion.Report
+        subfolder (1,1) string = ""
+    end
+
     import nansen.config.dloc.dsmconversion.*
 
-    if nargin < 6
-        subfolder = "";
-    end
-    sessionLevel = level;
     variables = struct.empty;
-    here = where + ".entityLayout[" + string(sessionLevel.name) + "].filePatterns";
-    patterns = asList(sessionLevel, 'filePatterns');
+    here = where + ".entityLayout[" + string(level.name) + "].filePatterns";
+    patterns = asList(level, 'filePatterns');
 
     for j = 1:numel(patterns)
         filePattern = patterns{j};
