@@ -246,6 +246,40 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
             testCase.verifyNumElements(raw.RootPath, 3)
             isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
+        function testFilePatternsAboveSessionLevelAreReported(testCase)
+            % A folder per cell above the recording files, with a file
+            % pattern of its own
+            model = testCase.garadModel();
+            layout = model.dataLocations.filesystemSource.entityLayout;
+            cellLevel = struct('name', 'cells', 'entityType', 'cell', 'matchPattern', '^\d{6}_\d+$', ...
+                'filePatterns', struct('name', 'notes', 'pattern', '^notes\.txt$'));
+            model.dataLocations.filesystemSource.entityLayout = {cellLevel, layout};
+
+            [~, variables, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            testCase.verifyEqual({variables.VariableName}, {'abf'})
+            testCase.verifyTrue(any(report.Element == "dataLocations[garad].entityLayout[cells].filePatterns"))
+            testCase.verifyFalse(any(contains(testCase.Report.Element, "entityLayout[recording-files].filePatterns") ...
+                & contains(testCase.Report.Reason, "above the session level")), ...
+                'The file patterns of the session level are converted.')
+        end
+
+        function testRenamedFilePatternIsReported(testCase)
+            % A file pattern name may hold a hyphen, a variable name may not
+            model = testCase.garadModel();
+            model.dataLocations.filesystemSource.entityLayout.filePatterns.name = 'abf-file';
+
+            [~, variables, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            testCase.verifyEqual(variables.VariableName, 'abf_file')
+            isRow = report.Element == ...
+                "dataLocations[garad].entityLayout[recording-files].filePatterns[abf-file].name";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "'abf_file'")))
+            testCase.verifyNotReported("filePatterns[abf].name")
+        end
+
+        function testSessionEntityWithoutALevelIsReported(testCase)
+            % A cell has no folder or file of its own, so NANSEN could not
             testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
         end
 

@@ -293,8 +293,11 @@ function structure = convertLayout(layout, where, definitions, sessionEntity, su
         structure(j).IgnoreList = {};
 
         report.add(here + ".excludePatterns", "Not mapped: NANSEN's ignore list matches literal substrings, " + ...
-            "not patterns. The level's expression already restricts the names, and hidden files are skipped.", ...
-            ~isempty(asList(level, 'excludePatterns')))
+            "not patterns. Hidden files and folders are skipped; any other excluded name that matches " + ...
+            "the level's expression is listed.", ~isempty(asList(level, 'excludePatterns')))
+        report.add(here + ".filePatterns", "Not converted: a NANSEN variable is a file of a session, " + ...
+            "so the file patterns of a level above the session level have no variable.", ...
+            j < numel(layout) && ~isempty(asList(level, 'filePatterns')))
         report.add(here + ".pathComponentTemplate", ...
             "NANSEN generates folder names itself; the template is not used for writing.", ...
             isfield(level, 'pathComponentTemplate'))
@@ -406,6 +409,8 @@ function variables = convertFilePatterns(sessionLevel, item, where, sessionKeys,
 
         report.add(patternWhere + ".isRequired", "NANSEN does not check that required files are present.", ...
             isfield(filePattern, 'isRequired'))
+        report.add(patternWhere + ".name", "Renamed to '" + variable.VariableName + ...
+            "' to be a valid MATLAB name.", ~strcmp(variable.VariableName, filePattern.name))
         variables = appendItems(variables, variable);
     end
 end
@@ -505,9 +510,10 @@ function reportSessionsMergedAcrossAncestors(ancestorTypes, sessionEntity, where
 %
 %   A model identifies a session by its own identity and the identities of
 %   the entities above it, so two subjects may each have a session d1. The
-%   Session ID is read from one name, and NANSEN keeps one folder per
-%   Session ID when it matches sessions (matchSessionFolders), so those
-%   sessions are merged.
+%   Session ID is read from one name, so those sessions get one Session ID.
+%   Where NANSEN matches the sessions of several data locations it keeps
+%   one folder per Session ID (matchSessionFolders); with sessions in one
+%   data location only, it lists them as duplicates of one session.
     arguments
         ancestorTypes (1,:) string
         sessionEntity (1,1) string
@@ -517,8 +523,9 @@ function reportSessionsMergedAcrossAncestors(ancestorTypes, sessionEntity, where
 
     ancestorTypes = unique(ancestorTypes(ancestorTypes ~= "" & ancestorTypes ~= sessionEntity), 'stable');
     report.add(where, "Session IDs are taken from the session level only. Sessions with the same name " + ...
-        "under different " + strjoin(ancestorTypes, " or ") + " folders get the same Session ID and are " + ...
-        "merged: NANSEN keeps one folder per Session ID.", ~isempty(ancestorTypes))
+        "under different " + strjoin(ancestorTypes, " or ") + " folders get the same Session ID. " + ...
+        "NANSEN keeps one folder per Session ID where it matches the sessions of several data " + ...
+        "locations, and otherwise lists them as duplicates of one session.", ~isempty(ancestorTypes))
 end
 
 function field = temporalField(definitions, dataTypes, sessionEntity, subjectEntity)
