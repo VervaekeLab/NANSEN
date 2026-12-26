@@ -71,6 +71,21 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
             testCase.verifyTrue(testCase.hasOldLayout(projectFolder))
         end
 
+        function testFailedUpgradeKeepsTheProjectCurrent(testCase)
+        %testFailedUpgradeKeepsTheProjectCurrent
+        %
+        %   The upgrade deselects the current project before it removes
+        %   the project from the catalog.
+
+            [projectName, projectFolder] = testCase.createOldFormatProject("not-an-identifier");
+            testCase.ProjectManager.addProject(projectName, 'A project', projectFolder)
+            testCase.selectProject(projectName)
+
+            testCase.upgradeExpectingCreationFailure(projectFolder)
+
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, projectName)
+        end
+
         function testFailedUpgradeAddsNoEntryForAProjectOutsideTheCatalog(testCase)
         %testFailedUpgradeAddsNoEntryForAProjectOutsideTheCatalog
         %
@@ -138,6 +153,16 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+
+        function selectProject(testCase, projectName)
+        %selectProject Make a project the current one
+        %
+        %   Selecting a project adds its folder to the search path, so the
+        %   path is put back when the test ends.
+
+            testCase.addTeardown(@path, path())
+            testCase.ProjectManager.changeProject(projectName)
+        end
 
         function addFieldThatNewEntriesLack(testCase)
         %addFieldThatNewEntriesLack Make the catalog refuse any new entry
