@@ -89,9 +89,6 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 '+fixture', 'datasetstructure', 'garad-2022.json');
             model = jsondecode(fileread(fixture));
         end
-    end
-
-    methods (Test)
 
         function model = twoEnvironmentsModel(~)
         %twoEnvironmentsModel The decoded model with root paths for two environments, to modify in a test
@@ -103,6 +100,9 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 '+fixture', 'datasetstructure', 'two-environments.json');
             model = jsondecode(fileread(fixture));
         end
+    end
+
+    methods (Test)
 
         function testOneReadOnlyLocationOfFiles(testCase)
             dataLocation = testCase.DataLocations;
@@ -118,8 +118,7 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(level.IgnoreList, {}, ...
                 'Exclude patterns must not become substring ignores; "." would drop every file.')
 
-            testCase.verifyEqual(dataLocation.RootPath.Value, ...
-                '/Users/eivihe/Data/ShareBrain/InDepthCuration/garad-2022')
+            testCase.verifyEqual(dataLocation.RootPath.Value, '/data/garad-2022')
             testCase.verifyEqual(dataLocation.RootPath.DiskType, 'Local')
         end
 
@@ -203,8 +202,6 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 'A session level with no entity level above it has nothing to merge across.')
         end
 
-        function testSessionEntityWithoutALevelIsReported(testCase)
-            % A cell has no folder or file of its own, so NANSEN could not
         function testRootPathsOfActiveEnvironmentAreConverted(testCase)
             % NANSEN scans every root path of a data location, so a path
             % of another computer must not become one.
@@ -246,6 +243,9 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
             testCase.verifyNumElements(raw.RootPath, 3)
             isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
+        end
+
         function testFilePatternsAboveSessionLevelAreReported(testCase)
             % A folder per cell above the recording files, with a file
             % pattern of its own
@@ -280,9 +280,6 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
         function testSessionEntityWithoutALevelIsReported(testCase)
             % A cell has no folder or file of its own, so NANSEN could not
-            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
-        end
-
             % find it on disk as a session.
             fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
                 '+fixture', 'datasetstructure', 'garad-2022.json');
@@ -341,14 +338,15 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(reason, "")
         end
 
-        function testSliceNeverUsesEndOutsideTheWholeRange(testCase)
-            % NANSEN's ind mode accepts end only as 1:end.
-            for slice = ["0:6", ":", "9:", ":-4", "7:-4", "-3:"]
-                [mode, input] = nansen.config.dloc.dsmconversion.convertSliceToExtraction(slice);
-                if mode == "ind"
-                    testCase.verifyTrue(~contains(input, "end") || input == "1:end", slice)
-                end
+        function testOnlyTheWholeRangeIsAnIndRule(testCase)
+            % NANSEN's ind mode raises an error for an index past the end
+            % of a name, so a slice with a bound must not become one.
+            for slice = ["0:6", "9:", ":-4", "7:-4", "-3:"]
+                mode = nansen.config.dloc.dsmconversion.convertSliceToExtraction(slice);
+                testCase.verifyEqual(mode, "expr", slice)
             end
+            [mode, input] = nansen.config.dloc.dsmconversion.convertSliceToExtraction(":");
+            testCase.verifyEqual([mode, input], ["ind", "1:end"])
         end
 
         function testFilePatternsBecomeWildcards(testCase)
