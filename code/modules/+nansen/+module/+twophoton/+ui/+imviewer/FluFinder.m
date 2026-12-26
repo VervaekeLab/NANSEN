@@ -102,7 +102,7 @@ classdef FluFinder < imviewer.ImviewerPlugin & applify.mixin.ModalMethodPreviewC
 
         function run(~)
         %run Run FluFinder segmentation.
-            error('nansen:plugin:imviewer:FluFinder:RunNotImplemented', ...
+            error('nansen:module:twophoton:ui:imviewer:FluFinder:RunNotImplemented', ...
                 'FluFinder does not implement run yet.')
         end
 

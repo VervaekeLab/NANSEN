@@ -92,7 +92,7 @@ classdef EXTRACT < imviewer.ImviewerPlugin & applify.mixin.ModalMethodPreviewCon
 
         function run(~)
         %run Run EXTRACT segmentation.
-            error('nansen:plugin:imviewer:EXTRACT:RunNotImplemented', ...
+            error('nansen:module:twophoton:ui:imviewer:EXTRACT:RunNotImplemented', ...
                 'EXTRACT does not implement run yet.')
         end
 
