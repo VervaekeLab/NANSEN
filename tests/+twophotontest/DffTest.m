@@ -61,6 +61,14 @@ classdef DffTest < matlab.unittest.TestCase
             testCase.verifyFalse(defaults.correctBaseline)
         end
 
+        function testGetDffParametersListsTheThreeMethods(testCase)
+            % getDffParameters discovers the methods with a folder lookup
+            % of its own, separate from the one in computeDff.
+            parameters = nansen.module.twophoton.roisignals.getDffParameters();
+            testCase.verifyEqual(sort(string(parameters.dffFcn_)), ...
+                ["dffChenEtAl2013", "dffClassic", "dffRoiMinusDffNpil"])
+        end
+
         function testClassicDffIsPercentileBaselineNormalised(testCase)
             signalArray = testCase.createRoiSignals();
             dff = testCase.computeDff(signalArray);
