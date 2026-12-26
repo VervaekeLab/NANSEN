@@ -304,6 +304,29 @@ classdef RenameStoredIdentifiersTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(specification.Preferences.DataModule{1}), testCase.NewName)
         end
 
+        function testFailedFileRenameSaysThatTheValuesWereRewritten(testCase)
+            projectFolder = testCase.createProjectFolder();
+            optionsFolder = fullfile(projectFolder, "configurations", "custom_options");
+            optionSetFile = fullfile(optionsFolder, testCase.OldName + ".Processor.mat");
+            % The new name holds a file separator, so the renamed file
+            % would be in a folder that does not exist and movefile fails
+            % after the values of the file are written.
+            newName = "missing-folder/new.pkg.alpha";
+            renameMap = struct('Old', testCase.OldName, 'New', newName, 'Match', "prefix");
+
+            report = nansen.config.project.renameStoredIdentifiers(projectFolder, renameMap, ...
+                'Verbose', false, 'DryRun', false);
+
+            isOptionSet = report.File == optionSetFile;
+            testCase.verifyEqual(unique(report.Status(isOptionSet)), "failed")
+            testCase.verifyTrue(any(report.Kind(isOptionSet) == "value"))
+            testCase.verifySubstring(report.Message(find(isOptionSet, 1)), "values in the file were rewritten")
+            testCase.verifyTrue(isfile(optionSetFile), 'The file should keep its name')
+            S = load(optionSetFile);
+            testCase.verifyEqual(string(S.FunctionName), newName + ".Processor")
+            testCase.verifyEqual(unique(report.Status(~isOptionSet)), "applied")
+        end
+
         function testFileWithObjectOfRemovedClassIsSkipped(testCase)
             projectFolder = testCase.createProjectFolder();
             objectFile = fullfile(projectFolder, "configurations", "WithObject.mat");

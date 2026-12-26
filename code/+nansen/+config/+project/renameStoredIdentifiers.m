@@ -75,9 +75,12 @@ function report = renameStoredIdentifiers(projectFolder, renameMap, options)
 %                  name is taken (see Overwrite)
 %     "skipped"  - the file keeps its content and name because a variable
 %                  in it loads as another class than it was saved as
-%     "failed"   - reading or writing the file raised an error
+%     "failed"   - reading, writing or renaming the file raised an error
 %   Message says why for "conflict", "skipped" and "failed". All rows of
-%   a file have the same status, because a file is changed as a whole.
+%   a file have the same status. A file is changed as a whole, with one
+%   exception: when its values are written and renaming the file then
+%   fails, its rows are "failed" and Message says that the values were
+%   rewritten.
 %
 %   See also nansen.module.twophoton.migrateProject
 
@@ -427,7 +430,11 @@ function plan = renamePlannedFile(plan, keepBackup)
         end
         movefile(plan.FilePath, plan.NewFilePath)
     catch exception
-        plan = setStatus(plan, "failed", exception.message);
+        message = string(exception.message);
+        if any(plan.Rows.Kind == "value")
+            message = "The values in the file were rewritten, but the file was not renamed: " + message;
+        end
+        plan = setStatus(plan, "failed", message);
     end
 end
 
