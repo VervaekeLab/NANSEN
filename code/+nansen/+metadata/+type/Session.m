@@ -831,6 +831,10 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
         %   local is left as it is. The project names the source of online
         %   files with Project.setRemoteFileSource.
         %
+        %   varName must be a variable of the project's variable model. The
+        %   method takes none of the name-value options with which
+        %   loadData finds the file of a variable that is not in the model.
+        %
         %   See also nansen.dataio.RemoteFileSource
 
             arguments
@@ -846,8 +850,10 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
             source = obj.getRemoteFileSource(variableInfo.DataLocation);
             if isempty(source)
                 error('NANSEN:Session:NoRemoteFileSource', ...
-                    ['The current project has no source of online files. Name a subclass of ', ...
-                     'nansen.dataio.RemoteFileSource with project.setRemoteFileSource.'])
+                    ['No source of online files is available. Either the current project names ', ...
+                     'none (name a subclass of nansen.dataio.RemoteFileSource with ', ...
+                     'project.setRemoteFileSource), or the class it names is not on the MATLAB ', ...
+                     'path, or no NANSEN user session is active.'])
             end
 
             if source.isOnlineOnly(filePath)
