@@ -63,6 +63,16 @@ classdef RenameStoredIdentifiersTest < matlab.unittest.TestCase
             fclose(fileId);
         end
 
+        function listing = listFiles(~, projectFolder)
+        %listFiles List the files under projectFolder, without the folders
+        %
+        %   The ".." entry of projectFolder is the folder that holds all
+        %   temporary folders, and its modification time changes whenever
+        %   another process creates a file there.
+            listing = dir(fullfile(projectFolder, '**', '*'));
+            listing = listing(~[listing.isdir]);
+        end
+
         function report = applyRenames(testCase, projectFolder, varargin)
             report = nansen.config.project.renameStoredIdentifiers(projectFolder, ...
                 testCase.createRenameMap(), 'Verbose', false, varargin{:});
@@ -105,14 +115,14 @@ classdef RenameStoredIdentifiersTest < matlab.unittest.TestCase
 
         function testDryRunReportsWithoutModifying(testCase)
             projectFolder = testCase.createProjectFolder();
-            before = dir(fullfile(projectFolder, '**', '*'));
+            before = testCase.listFiles(projectFolder);
             specificationText = fileread(fullfile(projectFolder, 'project.nansen.json'));
 
             report = testCase.applyRenames(projectFolder);
 
             testCase.verifyGreaterThanOrEqual(height(report), 5)
             testCase.verifyEqual(fileread(fullfile(projectFolder, 'project.nansen.json')), specificationText)
-            after = dir(fullfile(projectFolder, '**', '*'));
+            after = testCase.listFiles(projectFolder);
             testCase.verifyEqual({after.name}, {before.name})
             testCase.verifyEqual([after.datenum], [before.datenum])
         end
