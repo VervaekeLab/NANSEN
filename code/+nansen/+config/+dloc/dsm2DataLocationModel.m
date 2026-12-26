@@ -21,6 +21,12 @@ function [dataLocations, variables, report] = dsm2DataLocationModel(dsmConfig, o
 %   Which entity becomes a NANSEN subject:
 %       an entity type named subject, otherwise the source of a
 %       relationship whose target is the session entity.
+%   Which root storage paths become root paths:
+%       those of the environment named by preferences.environmentIdentifier
+%       and those without an environment, ordered by priority. A NANSEN
+%       data location lists the root folders of one computer, so the paths
+%       of other environments are reported and not converted. A model
+%       that names no active environment gets all its paths converted.
 %
 %   Input arguments:
 %       dsmConfig - Path to a Dataset Structure Model json file, or its
@@ -78,8 +84,11 @@ function [dataLocations, variables, report] = dsm2DataLocationModel(dsmConfig, o
                 "Only the session and subject entity types have a NANSEN counterpart.")
         end
     end
-    report.add("preferences", "Preferences belong to the data location model, not to its items; " + ...
-        "set DefaultDataLocation after importing.", isfield(dsmConfig, 'preferences'))
+    preferences = getOr(dsmConfig, 'preferences', struct());
+    report.add("preferences.defaultDataLocationIdentifier", "The default data location belongs to the " + ...
+        "data location model, not to its items; set DefaultDataLocation after importing.", ...
+        isfield(preferences, 'defaultDataLocationIdentifier'))
+    environment = string(getOr(preferences, 'environmentIdentifier', ""));
 
     dataLocations = struct.empty;
     variables = struct.empty;
@@ -99,6 +108,8 @@ function [dataLocations, variables, report] = dsm2DataLocationModel(dsmConfig, o
             continue
         end
         usedFields = [usedFields, usedHere]; %#ok<AGROW>
+        item.RootPath = convertRootPaths(asList(location.filesystemSource, 'rootStoragePaths'), ...
+            environment, where, report);
 
         dataLocations = appendItems(dataLocations, item);
         variables = appendItems(variables, convertFilePatterns(sessionLevel, item, where, ...
@@ -171,7 +182,6 @@ function [item, sessionLevel, usedFields, levelsBelowSession] = convertLocation(
         "the model's uuid is not kept.", isfield(location, 'uuid'))
     item = orderfields(item, ['Uuid'; setdiff(fieldnames(item), 'Uuid', 'stable')]);
     item.Type = convertType(location, where, report);
-    item.RootPath = convertRootPaths(asList(source, 'rootStoragePaths'), where, report);
     item.SubfolderStructure = convertLayout(layout, where, definitions, sessionEntity, subjectEntity, report);
 
     [item.MetaDataDef, usedFields] = convertMetadata(asList(source, 'metadataMapping'), ...
@@ -199,29 +209,73 @@ function type = convertType(location, where, report)
     type = nansen.config.dloc.DataLocationType(char(typeName));
 end
 
-function rootPaths = convertRootPaths(storagePaths, where, report)
-%convertRootPaths Map root storage paths to NANSEN root paths
+function rootPaths = convertRootPaths(storagePaths, environment, where, report)
+%convertRootPaths Map the root storage paths of the active environment to NANSEN root paths
+%
+%   A model lists the root storage paths of every computing environment.
+%   The root paths of a NANSEN data location are the folders of one
+%   computer, and all of them are scanned for sessions; the paths of
+%   another computer are set on that computer. A path whose environment
+%   is not the active one is therefore reported and not converted.
+%
+%   The paths are ordered by priority, lowest first: NANSEN creates new
+%   session folders under the first root path.
+%
+%   environment is "" for a model that names no active environment. Every
+%   path is then converted, and the report says so for each path that
+%   names an environment.
+    arguments
+        storagePaths (1,:) cell
+        environment (1,1) string
+        where (1,1) string
+        report (1,1) nansen.config.dloc.dsmconversion.Report
+    end
+
     rootPaths = struct('Key', {}, 'Value', {}, 'DiskName', {}, 'DiskType', {});
+    priorities = zeros(1, 0);
     for j = 1:numel(storagePaths)
         storagePath = storagePaths{j};
         here = where + ".rootStoragePaths[" + string(storagePath.identifier) + "]";
 
+        pathEnvironment = string(getOr(storagePath, 'environment', ""));
+        if environment ~= "" && pathEnvironment ~= "" && pathEnvironment ~= environment
+            report.add(here, "Not converted: the path is for the environment '" + pathEnvironment + ...
+                "', and the model's active environment is '" + environment + "'. Set the root path " + ...
+                "of the data location in NANSEN on the computer of that environment.")
+            continue
+        end
+        report.add(here + ".environment", "The model names no active environment " + ...
+            "(preferences.environmentIdentifier), so the root paths of all environments were converted. " + ...
+            "NANSEN scans every root path of a data location for sessions; remove the paths of other " + ...
+            "computers after importing.", environment == "" && pathEnvironment ~= "")
+
         key = char(getOr(storagePath, 'uuid', ''));
-        if isempty(key); key = nansen.util.getuuid(); end
+        if isempty(key)
+            key = nansen.util.getuuid();
+        end
 
         storageType = string(getOr(storagePath, 'storageType', 'local'));
-        diskType = 'External';
-        if storageType == "local"; diskType = 'Local'; end
+        if storageType == "local"
+            diskType = 'Local';
+        else
+            diskType = 'External';
+        end
 
-        rootPaths(j) = struct('Key', key, 'Value', char(storagePath.path), ...
-            'DiskName', char(getOr(storagePath, 'volumeName', '')), 'DiskType', diskType);
+        rootPaths(end+1) = struct('Key', key, 'Value', char(storagePath.path), ...
+            'DiskName', char(getOr(storagePath, 'volumeName', '')), 'DiskType', diskType); %#ok<AGROW>
+        priorities(end+1) = getOr(storagePath, 'priority', 1); %#ok<AGROW>
 
         report.add(here + ".storageType", "NANSEN distinguishes only local and external disks; mapped to External.", ...
             ~ismember(storageType, ["local", "external"]))
-        report.add(here + ".environment", ...
-            "NANSEN keeps per-machine root paths in local settings rather than by environment.", ...
-            isfield(storagePath, 'environment'))
     end
+
+    % sort keeps the model's order for paths of equal priority
+    [~, order] = sort(priorities);
+    rootPaths = rootPaths(order);
+
+    report.add(where + ".rootStoragePaths", "No root storage path is for the active environment '" + ...
+        environment + "', so the data location has no root path. Add one in NANSEN.", ...
+        isempty(rootPaths) && ~isempty(storagePaths))
 end
 
 function structure = convertLayout(layout, where, definitions, sessionEntity, subjectEntity, report)
@@ -256,8 +310,11 @@ function structure = convertLayout(layout, where, definitions, sessionEntity, su
         structure(j).IgnoreList = {};
 
         report.add(here + ".excludePatterns", "Not mapped: NANSEN's ignore list matches literal substrings, " + ...
-            "not patterns. The level's expression already restricts the names, and hidden files are skipped.", ...
-            ~isempty(asList(level, 'excludePatterns')))
+            "not patterns. Hidden files and folders are skipped; any other excluded name that matches " + ...
+            "the level's expression is listed.", ~isempty(asList(level, 'excludePatterns')))
+        report.add(here + ".filePatterns", "Not converted: a NANSEN variable is a file of a session, " + ...
+            "so the file patterns of a level above the session level have no variable.", ...
+            j < numel(layout) && ~isempty(asList(level, 'filePatterns')))
         report.add(here + ".pathComponentTemplate", ...
             "NANSEN generates folder names itself; the template is not used for writing.", ...
             isfield(level, 'pathComponentTemplate'))
@@ -539,6 +596,8 @@ function variables = convertFilePatterns(level, item, where, identityKeys, repor
 
         report.add(patternWhere + ".isRequired", "NANSEN does not check that required files are present.", ...
             isfield(filePattern, 'isRequired'))
+        report.add(patternWhere + ".name", "Renamed to '" + variable.VariableName + ...
+            "' to be a valid MATLAB name.", ~strcmp(variable.VariableName, filePattern.name))
         variables = appendItems(variables, variable);
     end
 end
@@ -719,9 +778,10 @@ function reportSessionsMergedAcrossAncestors(ancestorTypes, sessionEntity, where
 %
 %   A model identifies a session by its own identity and the identities of
 %   the entities above it, so two subjects may each have a session d1. The
-%   Session ID is read from one name, and NANSEN keeps one folder per
-%   Session ID when it matches sessions (matchSessionFolders), so those
-%   sessions are merged.
+%   Session ID is read from one name, so those sessions get one Session ID.
+%   Where NANSEN matches the sessions of several data locations it keeps
+%   one folder per Session ID (matchSessionFolders); with sessions in one
+%   data location only, it lists them as duplicates of one session.
     arguments
         ancestorTypes (1,:) string
         sessionEntity (1,1) string
@@ -731,8 +791,9 @@ function reportSessionsMergedAcrossAncestors(ancestorTypes, sessionEntity, where
 
     ancestorTypes = unique(ancestorTypes(ancestorTypes ~= "" & ancestorTypes ~= sessionEntity), 'stable');
     report.add(where, "Session IDs are taken from the session level only. Sessions with the same name " + ...
-        "under different " + strjoin(ancestorTypes, " or ") + " folders get the same Session ID and are " + ...
-        "merged: NANSEN keeps one folder per Session ID.", ~isempty(ancestorTypes))
+        "under different " + strjoin(ancestorTypes, " or ") + " folders get the same Session ID. " + ...
+        "NANSEN keeps one folder per Session ID where it matches the sessions of several data " + ...
+        "locations, and otherwise lists them as duplicates of one session.", ~isempty(ancestorTypes))
 end
 
 function field = temporalField(definitions, dataTypes, sessionEntity, subjectEntity)

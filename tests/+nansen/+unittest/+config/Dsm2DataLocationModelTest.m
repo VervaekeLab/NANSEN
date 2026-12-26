@@ -32,16 +32,19 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             {'(?i)A(\.abf)$', '.ABF'}, ...
             {'(?i)(abf|xyz)$', 'ABF'}}
         % Patterns whose capture group can not be moved out of the pattern,
-        % or whose prefix a regex search repeats as often as it can, which
-        % a lookbehind does not reproduce. The second element is part of
+        % or whose prefix can match text of different lengths, which a
+        % lookbehind does not reproduce. The second element is part of
         % the reason the conversion gives.
         refusedRegexCase = struct( ...
             'quantifiedGroup', {{'^(\d)+_', "quantified"}}, ...
             'groupInOptionalGroup', {{'^run(?:-(\d+))?$', "inside another group"}}, ...
             'groupInGroup', {{'^(?:sub-(\w+))_', "inside another group"}}, ...
-            'starPrefix', {{'^.*_(\d+)[a-z]\.ABF$', "without an upper bound"}}, ...
-            'plusPrefix', {{'^\w+(\d{2})', "without an upper bound"}}, ...
-            'openRangePrefix', {{'^\d{2,}_(\d+)', "without an upper bound"}})
+            'starPrefix', {{'^.*_(\d+)[a-z]\.ABF$', "different lengths"}}, ...
+            'plusPrefix', {{'^\w+(\d{2})', "different lengths"}}, ...
+            'openRangePrefix', {{'^\d{2,}_(\d+)', "different lengths"}}, ...
+            'optionalPrefix', {{'^(?:sub-)?(\w+)', "different lengths"}}, ...
+            'rangePrefix', {{'^\w{2,4}_(\d+)', "different lengths"}}, ...
+            'alternationInPrefixGroup', {{'^(?:ab|a)(\w+)', "different lengths"}})
         % Bounds past the end of the 13 characters of FileName give the
         % characters that are there, as a Python slice does.
         sliceCase = { ...
@@ -102,6 +105,17 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 '+fixture', 'datasetstructure', 'garad-2022.json');
             model = jsondecode(fileread(fixture));
         end
+
+        function model = twoEnvironmentsModel(~)
+        %twoEnvironmentsModel The decoded model with root paths for two environments, to modify in a test
+        %
+        %   The data location raw has a path for windows-lab and two for
+        %   mac-analysis, processed has one for mac-analysis, and
+        %   mac-analysis is the active environment.
+            fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
+                '+fixture', 'datasetstructure', 'two-environments.json');
+            model = jsondecode(fileread(fixture));
+        end
     end
 
     methods (Test)
@@ -120,8 +134,7 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(level.IgnoreList, {}, ...
                 'Exclude patterns must not become substring ignores; "." would drop every file.')
 
-            testCase.verifyEqual(dataLocation.RootPath.Value, ...
-                '/Users/eivihe/Data/ShareBrain/InDepthCuration/garad-2022')
+            testCase.verifyEqual(dataLocation.RootPath.Value, '/data/garad-2022')
             testCase.verifyEqual(dataLocation.RootPath.DiskType, 'Local')
         end
 
@@ -205,6 +218,82 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
                 'A session level with no entity level above it has nothing to merge across.')
         end
 
+        function testRootPathsOfActiveEnvironmentAreConverted(testCase)
+            % NANSEN scans every root path of a data location, so a path
+            % of another computer must not become one.
+            [dataLocations, ~, report] = ...
+                nansen.config.dloc.dsm2DataLocationModel(testCase.twoEnvironmentsModel());
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, ...
+                {'/Volumes/DATA/TwoPhoton', '/Volumes/MIRROR/TwoPhoton'}, ...
+                'The paths of the active environment, the lower priority value first.')
+            processed = dataLocations(strcmp({dataLocations.Name}, 'processed'));
+            testCase.verifyEqual({processed.RootPath.Value}, {'/Volumes/DATA/Processed/TwoPhoton'})
+
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows]";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "environment 'windows-lab'")))
+            testCase.verifyFalse(any(contains(report.Element, "rootStoragePaths[analysis-mac]")), ...
+                'A converted root path is not in the report.')
+        end
+
+        function testDataLocationWithoutPathForActiveEnvironmentIsReported(testCase)
+            model = testCase.twoEnvironmentsModel();
+            model.preferences.environmentIdentifier = 'windows-lab';
+
+            [dataLocations, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, {'D:\Data\TwoPhoton'})
+            processed = dataLocations(strcmp({dataLocations.Name}, 'processed'));
+            testCase.verifyEmpty(processed.RootPath)
+            isRow = report.Element == "dataLocations[processed].rootStoragePaths";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "has no root path")))
+        end
+
+        function testAllRootPathsAreConvertedWithoutActiveEnvironment(testCase)
+            model = rmfield(testCase.twoEnvironmentsModel(), 'preferences');
+
+            [dataLocations, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyNumElements(raw.RootPath, 3)
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
+        end
+
+        function testFilePatternsAboveSessionLevelAreReported(testCase)
+            % A folder per cell above the recording files, with a file
+            % pattern of its own
+            model = testCase.garadModel();
+            layout = model.dataLocations.filesystemSource.entityLayout;
+            cellLevel = struct('name', 'cells', 'entityType', 'cell', 'matchPattern', '^\d{6}_\d+$', ...
+                'filePatterns', struct('name', 'notes', 'pattern', '^notes\.txt$'));
+            model.dataLocations.filesystemSource.entityLayout = {cellLevel, layout};
+
+            [~, variables, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            testCase.verifyEqual({variables.VariableName}, {'abf'})
+            testCase.verifyTrue(any(report.Element == "dataLocations[garad].entityLayout[cells].filePatterns"))
+            testCase.verifyFalse(any(contains(testCase.Report.Element, "entityLayout[recording-files].filePatterns") ...
+                & contains(testCase.Report.Reason, "above the session level")), ...
+                'The file patterns of the session level are converted.')
+        end
+
+        function testRenamedFilePatternIsReported(testCase)
+            % A file pattern name may hold a hyphen, a variable name may not
+            model = testCase.garadModel();
+            model.dataLocations.filesystemSource.entityLayout.filePatterns.name = 'abf-file';
+
+            [~, variables, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            testCase.verifyEqual(variables.VariableName, 'abf_file')
+            isRow = report.Element == ...
+                "dataLocations[garad].entityLayout[recording-files].filePatterns[abf-file].name";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "'abf_file'")))
+            testCase.verifyNotReported("filePatterns[abf].name")
+        end
+
         function testSessionEntityWithoutALevelIsReported(testCase)
             % A cell has no folder or file of its own, so NANSEN could not
             % find it on disk as a session.
@@ -265,14 +354,15 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(reason, "")
         end
 
-        function testSliceNeverUsesEndOutsideTheWholeRange(testCase)
-            % NANSEN's ind mode accepts end only as 1:end.
-            for slice = ["0:6", ":", "9:", ":-4", "7:-4", "-3:"]
-                [mode, input] = nansen.config.dloc.dsmconversion.convertSliceToExtraction(slice);
-                if mode == "ind"
-                    testCase.verifyTrue(~contains(input, "end") || input == "1:end", slice)
-                end
+        function testOnlyTheWholeRangeIsAnIndRule(testCase)
+            % NANSEN's ind mode raises an error for an index past the end
+            % of a name, so a slice with a bound must not become one.
+            for slice = ["0:6", "9:", ":-4", "7:-4", "-3:"]
+                mode = nansen.config.dloc.dsmconversion.convertSliceToExtraction(slice);
+                testCase.verifyEqual(mode, "expr", slice)
             end
+            [mode, input] = nansen.config.dloc.dsmconversion.convertSliceToExtraction(":");
+            testCase.verifyEqual([mode, input], ["ind", "1:end"])
         end
 
         function testFilePatternsBecomeWildcards(testCase)
