@@ -137,6 +137,71 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, projectName)
         end
 
+        function testOnlyProjectsInMovedFoldersAreRepointed(testCase)
+        % A project folder beside the user data folders stays where it is,
+        % so its catalog entry must keep naming that place
+
+            projectManager = testCase.ProjectManager;
+
+            movedName = "project_in_catalog_folder";
+            keptName = "project_beside_data_folders";
+            movedPath = fullfile(testCase.DefaultDirectory, 'projects', movedName);
+            keptPath = fullfile(testCase.DefaultDirectory, keptName);
+
+            projectManager.addProject(movedName, "", movedPath)
+            testCase.addTeardown(@() projectManager.removeProject(movedName))
+            projectManager.addProject(keptName, "", keptPath)
+            testCase.addTeardown(@() projectManager.removeProject(keptName))
+
+            newDirectory = testCase.moveUserDataDirectory('repointed');
+
+            movedProject = projectManager.getProject(movedName);
+            keptProject = projectManager.getProject(keptName);
+
+            testCase.verifyEqual(movedProject.Path, ...
+                char(fullfile(newDirectory, 'projects', movedName)))
+            testCase.verifyEqual(keptProject.Path, char(keptPath))
+        end
+
+        function testMissingPreferredDirectoryIsReported(testCase)
+        % A drive that is not connected must not look like an empty profile
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.UserSession.CurrentUserName;
+            missingDirectory = testCase.createTemporaryDirectory('unavailable');
+
+            testCase.addTeardown(@() testCase.restartOnDefaultDirectory(userName))
+
+            preferences = testCase.UserSession.Preferences;
+            preferences.UserDataDirectory = string(missingDirectory);
+            NansenUserSession.instance(userName, "reset");
+
+            testCase.verifyWarning( ...
+                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false), ...
+                'NANSEN:UserSession:UserDataDirectoryUnavailable')
+            testCase.verifyFalse(isfolder(missingDirectory))
+        end
+
+        function testRemovedEmptyFolderIsNotReportedAsMoved(testCase)
+        % An empty folder left in the preference directory is removed, and
+        % nothing was moved out of that directory then
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.UserSession.CurrentUserName;
+            legacyFolder = fullfile(NansenUserSession.getPrefdir(userName), 'settings');
+
+            utility.filewrite(fullfile(nansen.localpath('user_settings'), 'marker.txt'), 'marker')
+            mkdir(legacyFolder)
+
+            NansenUserSession.instance(userName, "reset");
+            output = evalc('NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);');
+
+            testCase.verifyFalse(isfolder(legacyFolder))
+            testCase.verifyFalse(contains(output, "moved out of MATLAB's preference directory"))
+        end
+
         function testRefusesDirectoryHoldingACatalog(testCase)
         % An existing catalog must never be overwritten by the move
 
@@ -354,6 +419,25 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             % moves the data back before the folder is removed.
             testCase.addTeardown( ...
                 @() testCase.UserSession.setUserDataDirectory("") )
+        end
+
+        function restartOnDefaultDirectory(~, userName)
+        %restartOnDefaultDirectory Clear the preference, and start the session again
+        %
+        %   The tests that follow need a session of the test profile whose
+        %   project manager reads the default directory.
+
+            import nansen.internal.user.NansenUserSession
+
+            warningState = warning('off', 'NANSEN:UserSession:UserDataDirectoryUnavailable');
+            restoreWarning = onCleanup(@() warning(warningState));
+
+            userSession = NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+            preferences = userSession.Preferences;
+            preferences.UserDataDirectory = "";
+
+            NansenUserSession.instance(userName, "reset");
+            NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
         end
 
         function restorePreference(testCase, userDataDirectory)
