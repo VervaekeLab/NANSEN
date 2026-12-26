@@ -517,14 +517,16 @@ classdef UserDataFoldersTest < matlab.unittest.TestCase
         end
 
         function testCurrentVersionMatchesTheLastMigrationStep(testCase)
-        % A step that is added without updating CURRENT_VERSION would never run
+        % A step numbered above CURRENT_VERSION would run, and the version
+        % it stores would stop the next session as a newer layout. A list
+        % that starts above FIRST_VERSION + 1 would skip a layout.
 
             import nansen.internal.user.UserDataLayout
 
             steps = UserDataLayout.getMigrationSteps(testCase.RootFolder);
 
-            testCase.verifyEqual(max([UserDataLayout.FIRST_VERSION, steps.Version]), ...
-                UserDataLayout.CURRENT_VERSION)
+            testCase.verifyEqual(reshape([steps.Version], 1, []), ...
+                (UserDataLayout.FIRST_VERSION + 1):UserDataLayout.CURRENT_VERSION)
         end
 
         function testFoldersAreKeptOutOfALaterLayout(testCase)
