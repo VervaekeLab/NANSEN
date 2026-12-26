@@ -42,9 +42,10 @@ function newSessionArray = detectNewSessions(metaTable, dataLocationName)
 
     % New sessions are of the class that the table creates its entries
     % with, so that their columns match the rows of the table. The class
-    % is checked only when there are folders to make sessions from, so a
-    % table of sessions that do not come from session folders still
-    % reports that no new sessions were found.
+    % is checked here, where it is needed to construct the sessions.
+    % matchSessionFolders raises NANSEN:DataIO:NoMatchingSessionFolders
+    % above when there are no session folders, so a project without
+    % session folders gets that error and none about its session class.
     sessionClassName = metaTable.ItemClassName;
     if isempty(sessionClassName)
         sessionClassName = metaTable.MetaTableClass;
