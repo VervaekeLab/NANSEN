@@ -21,7 +21,9 @@ function varItem = uiCreateDataVariableFromFile(filePath, dataLocationName, sess
 %   The file name expression is pre-filled with the file name without the
 %   session ID, or * when nothing else remains. A variable created from a
 %   file has to search for it, so the expression cannot be left empty and
-%   must match the file.
+%   must match the file. Placeholders such as {sessionID} in the
+%   expression are replaced with the values of sessionObject before the
+%   expression is matched.
 
 %   Todo:
 %       [ ] Make dataLocationName and sessionObject optional inputs?
@@ -63,7 +65,9 @@ function varItem = uiCreateDataVariableFromFile(filePath, dataLocationName, sess
     end
 
     % Open user dialog
-    getProblems = @(values) getInputProblems(values, variableModel, [fileName, ext]); % Local function
+    placeholderValues = sessionObject.getFileNamePlaceholderValues();
+    getProblems = @(values) getInputProblems(values, variableModel, ...
+        [fileName, ext], placeholderValues); % Local function
 
     [S, wasAborted] = tools.editStruct(S, [], 'Create New Variable', nvPairs{:}, ...
         'ValidationFcn', getProblems);
@@ -113,7 +117,7 @@ function varItem = uiCreateDataVariableFromFile(filePath, dataLocationName, sess
     varItem.DataType = char( fileAdapterList(fileAdapterIdx).DataType );
 end
 
-function problems = getInputProblems(S, variableModel, fileName)
+function problems = getInputProblems(S, variableModel, fileName, placeholderValues)
 %getInputProblems - Why the entered values cannot be used for a new variable
 %   The result has one element for each checked field, which is empty
 %   text when the value of that field can be used.
@@ -122,10 +126,11 @@ function problems = getInputProblems(S, variableModel, fileName)
         S (1,1) struct
         variableModel
         fileName
+        placeholderValues (1,1) struct
     end
 
     problems = [getNameProblem(S, variableModel), ...
-        string(getExpressionProblem(S, variableModel, fileName))];
+        string(getExpressionProblem(S, variableModel, fileName, placeholderValues))];
 end
 
 function problem = getNameProblem(S, variableModel)
@@ -158,22 +163,38 @@ function problem = getNameProblem(S, variableModel)
     end
 end
 
-function problem = getExpressionProblem(S, variableModel, fileName)
+function problem = getExpressionProblem(S, variableModel, fileName, placeholderValues)
 %getExpressionProblem - Why the entered expression cannot find the file
 %   The result is empty when the expression is absent from the form, or
-%   when it is non-empty and matches the file.
+%   when it is non-empty and matches the file. Placeholders such as
+%   {sessionID} take their values from the struct placeholderValues.
+    import nansen.config.varmodel.FileNamePattern
+
     problem = '';
     if ~isfield(S, 'FileNameExpression'); return; end
 
     [~, ~, fileType] = fileparts(fileName);
+    expression = S.FileNameExpression;
+    [isExpandable, expansionProblem] = FileNamePattern.canExpand(expression, placeholderValues);
 
-    if isempty(S.FileNameExpression)
+    if isempty(expression)
         problem = ['Enter a file name expression. A variable created from a ', ...
             'file has to search for it, so the expression cannot be empty. ', ...
             'Use * to match any file of this type.'];
-    elseif ~variableModel.isFileNameMatch(fileName, S.FileNameExpression, fileType)
-        problem = sprintf(['The file name expression "%s" does not match the ', ...
-            'file "%s". Enter a part of the file name, or * to match any ', ...
-            'file of this type.'], S.FileNameExpression, fileName);
+    elseif ~isExpandable
+        problem = expansionProblem;
+    elseif ~variableModel.isFileNameMatch(fileName, expression, fileType, ...
+            PlaceholderValues=placeholderValues)
+        if FileNamePattern.hasPlaceholder(expression)
+            problem = sprintf(['The file name expression "%s" does not match the ', ...
+                'file "%s". Once its placeholders are replaced with the values of ', ...
+                'this session, an expression with placeholders must match the whole ', ...
+                'file name apart from the extension. Use * to match any characters.'], ...
+                expression, fileName);
+        else
+            problem = sprintf(['The file name expression "%s" does not match the ', ...
+                'file "%s". Enter a part of the file name, or * to match any ', ...
+                'file of this type.'], expression, fileName);
+        end
     end
 end
