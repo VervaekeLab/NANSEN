@@ -33,6 +33,9 @@ classdef SessionDataLocationTest < matlab.unittest.TestCase
 
             testCase.Model = nansen.config.dloc.DataLocationModel( ...
                 fullfile(root, 'datalocation_settings.mat'));
+            % addDataLocation saves the model, so its file must be in the
+            % temporary folder and not in the current project
+            testCase.assertTrue(startsWith(testCase.Model.FilePath, root))
 
             configured = nansen.config.dloc.DataLocationModel.getBlankItem();
             configured.Name = 'Raw';
@@ -76,6 +79,9 @@ classdef SessionDataLocationTest < matlab.unittest.TestCase
             modelFolder = testCase.applyFixture(TemporaryFolderFixture).Folder;
             variableModel = nansen.config.varmodel.VariableModel( ...
                 fullfile(modelFolder, 'variable_model.mat'));
+            % getDataFilePath saves a new variable to the model, so its
+            % file must be in the temporary folder
+            testCase.assertTrue(startsWith(variableModel.FilePath, modelFolder))
             session = nansen.metadata.type.Session( ...
                 struct('Raw', testCase.SessionFolder, 'Processed', ''), ...
                 'DataLocationModel', testCase.Model, 'VariableModel', variableModel);
