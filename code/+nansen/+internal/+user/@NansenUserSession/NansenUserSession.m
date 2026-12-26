@@ -508,6 +508,19 @@ classdef NansenUserSession < handle
             tf = strlength(obj.Preferences.UserDataDirectory) == 0 ...
                 && isempty(obj.RedirectedDirectory) && strlength(namedDirectory) > 0;
         end
+
+        function tf = isUserDataPreferenceBroken(obj)
+        %isUserDataPreferenceBroken Check for a preference that names no existing folder
+        %
+        %   True when the UserDataDirectory preference of this release
+        %   names a directory that is not an existing folder, for example
+        %   on a drive that is not connected, or one that another MATLAB
+        %   release has moved the data out of.
+
+            preferenceValue = obj.Preferences.UserDataDirectory;
+
+            tf = strlength(preferenceValue) > 0 && ~isfolder(preferenceValue);
+        end
     end
 
     methods (Static, Access = private)
@@ -633,6 +646,10 @@ classdef NansenUserSession < handle
             userDataDirectory = obj.getCurrentUserDataDirectory();
 
             [isRedirectBroken, redirectFilePath, namedDirectory] = obj.isUserDataRedirectBroken();
+            isPreferenceBroken = obj.isUserDataPreferenceBroken();
+
+            % The data did not reach a directory that is not available
+            isDirectoryAvailable = ~isRedirectBroken && ~isPreferenceBroken;
 
             if isRedirectBroken
                 % The data belongs in the named directory. Moving it to the
@@ -645,6 +662,18 @@ classdef NansenUserSession < handle
                      'directory. Make the folder available, for example by ' ...
                      'connecting the drive that holds it, and start NANSEN again.'], ...
                     redirectFilePath, namedDirectory, userDataDirectory)
+
+            elseif isPreferenceBroken
+                % As above: what is in the preference directory belongs
+                % with the data in the named directory
+                warning('NANSEN:UserSession:UserDataDirectoryUnavailable', ...
+                    ['The UserDataDirectory preference names "%s" as the NANSEN ' ...
+                     'user data directory, but that is not an existing folder. ' ...
+                     'NANSEN starts without the project catalog and the settings ' ...
+                     'kept there, and moves nothing out of MATLAB''s preference ' ...
+                     'directory. Make the folder available, for example by ' ...
+                     'connecting the drive that holds it, and start NANSEN again.'], ...
+                    userDataDirectory)
 
             elseif ~nansen.util.path.isSamePath(preferenceDirectory, userDataDirectory)
                 % The user can have chosen the preference directory as the
@@ -667,7 +696,7 @@ classdef NansenUserSession < handle
             end
 
             % Not stored when the data did not reach this directory
-            if ~isRedirectBroken && isempty(obj.UserDataDirectoryOverride)
+            if isDirectoryAvailable && isempty(obj.UserDataDirectoryOverride)
                 obj.storeUserDataLayoutVersion(userDataDirectory)
             end
         end
