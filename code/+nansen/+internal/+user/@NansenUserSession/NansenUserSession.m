@@ -226,7 +226,7 @@ classdef NansenUserSession < handle
             obj.updateUserDataRedirect(newDirectory)
             obj.storeUserDataLayoutVersion(newDirectory)
             nansen.internal.user.UserDataLayout.remove(oldDirectory)
-            obj.ProjectManager.relocate(oldDirectory, newDirectory)
+            obj.ProjectManager.relocate(oldDirectory, newDirectory, obj.USER_DATA_FOLDER_NAMES)
 
             % The old directory is the user's own when it was a chosen
             % location, or the preference directory, and either can hold
@@ -745,7 +745,8 @@ classdef NansenUserSession < handle
                 nansen.config.project.ProjectManager.getCatalogDirectory(userDataDirectory));
 
             if ismember(catalogFolderName, result.MovedFolderNames)
-                obj.repointMigratedProjectPaths(preferenceDirectory, userDataDirectory)
+                obj.repointMigratedProjectPaths( ...
+                    preferenceDirectory, userDataDirectory, result.MovedFolderNames)
             end
 
             if isempty(result.RenamedFolderNames)
@@ -797,12 +798,13 @@ classdef NansenUserSession < handle
             warning('NANSEN:UserSession:UserDataSetAside', '%s', message)
         end
 
-        function repointMigratedProjectPaths(~, oldDirectory, newDirectory)
+        function repointMigratedProjectPaths(~, oldDirectory, newDirectory, movedFolderNames)
         %repointMigratedProjectPaths Update project paths that moved along
         %
         %   An older installation can keep project folders inside the
-        %   preference directory. The project manager does not exist yet at
-        %   this point, so the catalog is updated on file.
+        %   folders that moved out of the preference directory. The project
+        %   manager does not exist yet at this point, so the catalog is
+        %   updated on file.
 
             catalogPath = nansen.config.project.ProjectManager.getCatalogPath(newDirectory);
             if ~isfile(catalogPath); return; end
@@ -811,7 +813,7 @@ classdef NansenUserSession < handle
 
             [S.projectCatalog, wasChanged] = ...
                 nansen.config.project.ProjectManager.repointProjectPaths( ...
-                    S.projectCatalog, oldDirectory, newDirectory);
+                    S.projectCatalog, oldDirectory, newDirectory, movedFolderNames);
 
             if wasChanged
                 save(catalogPath, '-struct', 'S')

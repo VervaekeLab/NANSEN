@@ -137,6 +137,32 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, projectName)
         end
 
+        function testOnlyProjectsInMovedFoldersAreRepointed(testCase)
+        % A project folder beside the user data folders stays where it is,
+        % so its catalog entry must keep naming that place
+
+            projectManager = testCase.ProjectManager;
+
+            movedName = "project_in_catalog_folder";
+            keptName = "project_beside_data_folders";
+            movedPath = fullfile(testCase.DefaultDirectory, 'projects', movedName);
+            keptPath = fullfile(testCase.DefaultDirectory, keptName);
+
+            projectManager.addProject(movedName, "", movedPath)
+            testCase.addTeardown(@() projectManager.removeProject(movedName))
+            projectManager.addProject(keptName, "", keptPath)
+            testCase.addTeardown(@() projectManager.removeProject(keptName))
+
+            newDirectory = testCase.moveUserDataDirectory('repointed');
+
+            movedProject = projectManager.getProject(movedName);
+            keptProject = projectManager.getProject(keptName);
+
+            testCase.verifyEqual(movedProject.Path, ...
+                char(fullfile(newDirectory, 'projects', movedName)))
+            testCase.verifyEqual(keptProject.Path, char(keptPath))
+        end
+
         function testMissingPreferredDirectoryIsReported(testCase)
         % A drive that is not connected must not look like an empty profile
 
