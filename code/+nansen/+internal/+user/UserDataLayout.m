@@ -142,6 +142,15 @@ classdef (Sealed) UserDataLayout
         %   nansen.internal.migration.applyMigrationSteps takes. The first
         %   step has Version FIRST_VERSION + 1, and the last one has
         %   Version CURRENT_VERSION.
+        %
+        %   A session runs the steps when it starts, after it has moved the
+        %   user data folders out of the preference directory and after
+        %   nansen.internal.user.moveMachineLocalSettings, and before
+        %   ProjectManager.migrateLocalProjectFolders. The projects folder
+        %   of a directory at FIRST_VERSION can therefore still hold one
+        %   folder of local configurations for each project, which that
+        %   method moves to local/<machine>/projects later in the same
+        %   start.
 
             steps = struct('Version', {}, 'Description', {}, 'Apply', {});
         end
