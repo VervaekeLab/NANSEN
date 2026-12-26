@@ -2052,13 +2052,8 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
             end
 
             app.saveMetaTable()
-            try
-                if ~isempty(d) && isvalid(d)
-                    close(d)
-                end
-            catch
-                warning('NANSEN:App:DialogCloseFailed', ...
-                    'Failed to close progress dialog')
+            if ~isempty(d) && isvalid(d)
+                close(d)
             end
         end
 

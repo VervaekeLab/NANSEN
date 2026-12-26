@@ -254,7 +254,8 @@ classdef DataLocationModelApp < nansen.config.abstract.ConfigurationApp
                         try
                             obj.runCommitValidator()
                         catch exception
-                            obj.alertCommitValidationFailed(exception)
+                            uialert(obj.Figure, exception.message, ...
+                                'Data Location Update Aborted', 'Icon', 'warning')
                             doAbort = true;
                             return
                         end
@@ -292,16 +293,6 @@ classdef DataLocationModelApp < nansen.config.abstract.ConfigurationApp
             closeProgressDialog = onCleanup(@() close(progressDialog));
 
             obj.CommitValidator(obj.DataLocationModel);
-        end
-
-        function alertCommitValidationFailed(obj, exception)
-        %alertCommitValidationFailed Show the error that cancelled a save of the model.
-            alertTitle = 'Data Location Update Aborted';
-            if ~isempty(obj.Figure) && isvalid(obj.Figure)
-                uialert(obj.Figure, exception.message, alertTitle, 'Icon', 'warning')
-            else
-                warning(exception.identifier, '%s', exception.message)
-            end
         end
     end
 
