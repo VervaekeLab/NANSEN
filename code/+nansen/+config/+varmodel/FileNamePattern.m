@@ -1,4 +1,4 @@
-classdef FileNamePattern
+classdef (Sealed) FileNamePattern
 %FileNamePattern - Placeholders in data variable file name expressions
 %   The FileNameExpression of a data variable may contain placeholders
 %   that are replaced with session metadata when a file is located or
@@ -25,8 +25,8 @@ classdef FileNamePattern
         % Placeholder names, each the name of the session property that
         % supplies its value, with a description for user interfaces
         Placeholders = struct( ...
-            'Name', {'sessionID', 'subjectID'}, ...
-            'Description', {'The session ID', 'The subject ID'})
+            'Name', {"sessionID", "subjectID"}, ...
+            'Description', {"The session ID", "The subject ID"})
     end
 
     methods (Static)
@@ -66,7 +66,7 @@ classdef FileNamePattern
 
             import nansen.config.varmodel.FileNamePattern
 
-            validNames = {FileNamePattern.Placeholders.Name};
+            validNames = [FileNamePattern.Placeholders.Name];
             names = listPlaceholderNames(expression); % Local function
             isUnknown = ~ismember(names, validNames);
 
@@ -117,7 +117,9 @@ classdef FileNamePattern
             import nansen.config.varmodel.FileNamePattern
 
             [tf, message] = FileNamePattern.isValid(expression);
-            if ~tf; return; end
+            if ~tf
+                return
+            end
 
             names = listPlaceholderNames(expression); % Local function
             hasValue = cellfun(@(name) ~ismissing(getPlaceholderText(values, name)), names);
@@ -200,7 +202,12 @@ function names = listPlaceholderNames(expression)
 %listPlaceholderNames - Distinct placeholder names in an expression
 %   The result is a cell array of character vectors, empty when the
 %   expression has no placeholder.
-    tokens = regexp(char(expression), '\{(\w+)\}', 'tokens');
+
+    arguments
+        expression (1,:) char
+    end
+
+    tokens = regexp(expression, '\{(\w+)\}', 'tokens');
     names = cellfun(@(token) token{1}, tokens, 'UniformOutput', false);
     names = unique(names, 'stable');
 end

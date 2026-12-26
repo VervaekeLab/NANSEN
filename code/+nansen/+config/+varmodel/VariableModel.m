@@ -948,6 +948,15 @@ function [isMatch, isWholeName] = matchFileName(fileName, filePath, expressions,
 %   An expression with placeholders must match the whole file name once
 %   expanded, and cannot match while a value is missing. Any other
 %   expression matches when it occurs anywhere in filePath.
+
+    arguments
+        fileName (1,:) char
+        filePath (1,:) char
+        expressions cell
+        fileTypes cell
+        values (1,1) struct
+    end
+
     import nansen.config.varmodel.FileNamePattern
 
     isMatch = false(size(expressions));
