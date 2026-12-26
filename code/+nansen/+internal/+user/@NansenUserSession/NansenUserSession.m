@@ -416,26 +416,36 @@ classdef NansenUserSession < handle
 
                 nansen.internal.migration.applyMigrationSteps(storedVersion, ...
                     UserDataLayout.getMigrationSteps(userDataDirectory), ...
-                    @(layoutVersion) UserDataLayout.write(userDataDirectory, layoutVersion))
+                    @(layoutVersion) obj.storeUserDataLayoutVersion(userDataDirectory, layoutVersion))
             end
 
             obj.storeUserDataLayoutVersion(userDataDirectory)
         end
 
-        function storeUserDataLayoutVersion(~, userDataDirectory)
+        function storeUserDataLayoutVersion(obj, userDataDirectory, layoutVersion)
         %storeUserDataLayoutVersion Record the layout of a user data directory
         %
-        %   A directory that nothing has created yet is not created for
-        %   this, and a version written by newer code is left alone. A
-        %   failure is reported, so that it does not stop the session.
+        %   storeUserDataLayoutVersion(obj, userDataDirectory) records the
+        %   current version, and storeUserDataLayoutVersion(obj, ...
+        %   userDataDirectory, layoutVersion) records layoutVersion.
+        %
+        %   A directory that does not exist is not created for this, and a
+        %   later version that the directory holds is left alone. A failure
+        %   is reported, so that it does not stop the session.
+
+            arguments
+                obj (1,1) nansen.internal.user.NansenUserSession %#ok<INUSA>
+                userDataDirectory (1,1) string
+                layoutVersion (1,1) double = nansen.internal.user.UserDataLayout.CURRENT_VERSION
+            end
 
             import nansen.internal.user.UserDataLayout
 
             if ~isfolder(userDataDirectory); return; end
-            if UserDataLayout.read(userDataDirectory) >= UserDataLayout.CURRENT_VERSION; return; end
+            if UserDataLayout.read(userDataDirectory) >= layoutVersion; return; end
 
             try
-                UserDataLayout.write(userDataDirectory)
+                UserDataLayout.write(userDataDirectory, layoutVersion)
             catch ME
                 warning('NANSEN:UserSession:UserDataLayoutNotStored', ...
                     'NANSEN could not store its data layout version in "%s".\nReason: %s', ...
