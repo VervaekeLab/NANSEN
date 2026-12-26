@@ -1723,9 +1723,15 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
         end
 
         function initializeRestartMonitor(app)
+        %initializeRestartMonitor Watch for a data layout that changed under the app
+        %
+        %   The check finds nothing while the app is busy. The prompt is a
+        %   modal dialog opened from a timer callback, which would hold up
+        %   the job that the callback interrupted until someone answers.
+        %   The monitor checks again later.
 
             app.RestartMonitor = nansen.internal.user.RestartMonitor( ...
-                @() app.UserSession.isRestartNeeded());
+                @() app.isIdle() && app.UserSession.isRestartNeeded());
 
             addlistener(app.RestartMonitor, 'RestartNeeded', ...
                 @(s, e) app.onRestartNeeded());
