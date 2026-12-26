@@ -15,6 +15,14 @@ classdef DffTest < matlab.unittest.TestCase
         AbsTol = 1e-10
     end
 
+    methods (TestMethodSetup)
+
+        function restoreRandomStreamAfterTest(testCase)
+            originalState = rng();
+            testCase.addTeardown(@() rng(originalState))
+        end
+    end
+
     methods (Access = private)
 
         function signalArray = createRoiSignals(testCase, numSubregions)
@@ -51,6 +59,14 @@ classdef DffTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(defaults.dffFcn), "dffClassic")
             testCase.verifyEqual(defaults.baseline, 20)
             testCase.verifyFalse(defaults.correctBaseline)
+        end
+
+        function testGetDffParametersListsTheThreeMethods(testCase)
+            % getDffParameters discovers the methods with a folder lookup
+            % of its own, separate from the one in computeDff.
+            parameters = nansen.module.twophoton.roisignals.getDffParameters();
+            testCase.verifyEqual(sort(string(parameters.dffFcn_)), ...
+                ["dffChenEtAl2013", "dffClassic", "dffRoiMinusDffNpil"])
         end
 
         function testClassicDffIsPercentileBaselineNormalised(testCase)

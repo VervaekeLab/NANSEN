@@ -139,7 +139,9 @@ classdef ModuleManager < handle
         %   different module packages must not have the same short name,
         %   also when they are in different category folders, for example
         %   nansen.module.alpha.example and nansen.module.beta.example.
-            if isempty(obj.ModuleList); return; end
+            if isempty(obj.ModuleList)
+                return
+            end
             shortNames = string({obj.ModuleList.ShortName});
             [uniqueNames, ~, groupIndex] = unique(shortNames);
             isDuplicated = accumarray(groupIndex(:), 1) > 1;
