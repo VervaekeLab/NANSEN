@@ -8,14 +8,16 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
     %   selected in the Module Manager.
     %
     %   The tests run inside a temporary project, which includes only the
-    %   core module. The module they add is created in a temporary folder
-    %   and holds one file adapter, defined by a fileadapter.json file.
+    %   core module. The two modules they add are created in a temporary
+    %   folder. Their file adapters are defined by fileadapter.json files.
+    %   Each module has one adapter.
     %
     %   Run tests:
     %       runtests('nansen.unittest.config.project.ProjectModuleChangeTest')
 
     properties (Constant)
         ModuleName = 'nansentest.registrymodule'
+        SecondModuleName = 'nansentest.secondmodule'
         AdapterName = "RegistryTestAdapter"
     end
 
@@ -25,7 +27,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function useTemporaryProject(testCase)
-        %useTemporaryProject Create a project and a module it can include
+        %useTemporaryProject Create a project and two modules it can include
             import matlab.unittest.fixtures.PathFixture
             import matlab.unittest.fixtures.TemporaryFolderFixture
 
@@ -33,7 +35,10 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
             testCase.Project = nansen.getCurrentProject();
 
             folderFixture = testCase.applyFixture(TemporaryFolderFixture);
-            testCase.createModule(folderFixture.Folder)
+            testCase.createModule(folderFixture.Folder, testCase.ModuleName, ...
+                testCase.AdapterName)
+            testCase.createModule(folderFixture.Folder, testCase.SecondModuleName, ...
+                testCase.AdapterName)
 
             % Module.fromName finds a module outside the NANSEN module
             % folder through its package folder on the MATLAB path.
@@ -79,13 +84,33 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
             entries = testCase.Project.FileAdapterRegistry.list();
             testCase.verifyFalse(any([entries.FileAdapterName] == testCase.AdapterName))
         end
+
+        function testRemovingTwoModulesKeepsCoreModule(testCase)
+        %testRemovingTwoModulesKeepsCoreModule Two modules deselected in one step are both removed
+        %
+        %   A new module goes first in IncludedModules, so the two modules
+        %   are not in alphabetical order there.
+            coreModuleName = string(nansen.common.constant.BaseModuleName);
+            testCase.Project.setOptionalModules({testCase.ModuleName, testCase.SecondModuleName})
+            testCase.Project.setOptionalModules({})
+
+            includedModules = testCase.Project.IncludedModules;
+            testCase.verifyEqual(string([includedModules.ID]), coreModuleName)
+
+            % A later selection adds its module to the registry again.
+            testCase.Project.setOptionalModules({testCase.ModuleName})
+            includedModules = testCase.Project.IncludedModules;
+            testCase.verifyEqual(string([includedModules.ID]), ...
+                [string(testCase.ModuleName), coreModuleName])
+            testCase.verifyNotEmpty(testCase.Project.FileAdapterRegistry.get(testCase.AdapterName))
+        end
     end
 
     methods (Access = private)
 
-        function createModule(testCase, rootFolder)
-        %createModule Write a module with one sidecar file adapter to rootFolder
-            packagePath = "+" + replace(testCase.ModuleName, ".", filesep + "+");
+        function createModule(testCase, rootFolder, moduleName, adapterNames)
+        %createModule Write a module with sidecar file adapters to rootFolder
+            packagePath = "+" + replace(moduleName, ".", filesep + "+");
             moduleFolder = fullfile(rootFolder, packagePath);
             mkdir(moduleFolder)
 
@@ -95,13 +120,20 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
                 '    "_version": "1.0.0",\n', ...
                 '    "Properties": {\n', ...
                 '        "Name": "Registry Test Module",\n', ...
-                '        "Description": "Module with one file adapter"\n', ...
+                '        "Description": "Module with file adapters"\n', ...
                 '    }\n', ...
                 '}']);
             utility.filewrite(char(fullfile(moduleFolder, 'module.nansen.json')), ...
                 moduleSpecification)
 
-            adapterFolder = fullfile(moduleFolder, '+fileadapter', "+" + testCase.AdapterName);
+            for adapterName = adapterNames
+                testCase.createFileAdapter(fullfile(moduleFolder, '+fileadapter'), adapterName);
+            end
+        end
+
+        function adapterFolder = createFileAdapter(~, fileAdapterRootFolder, adapterName)
+        %createFileAdapter Write a sidecar file adapter to a +fileadapter folder
+            adapterFolder = fullfile(fileAdapterRootFolder, "+" + adapterName);
             mkdir(adapterFolder)
 
             adapterSpecification = sprintf([ ...
@@ -119,7 +151,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
                 '        "WriteFunction": "",\n', ...
                 '        "ViewFunction": ""\n', ...
                 '    }\n', ...
-                '}'], testCase.AdapterName);
+                '}'], adapterName);
             utility.filewrite(char(fullfile(adapterFolder, 'fileadapter.json')), ...
                 adapterSpecification)
         end

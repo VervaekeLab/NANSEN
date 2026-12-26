@@ -664,7 +664,10 @@ classdef Project < nansen.module.Module
                 newModuleIDs = unique(newModuleIDs, 'stable'); % Just in case...
 
                 addedModuleID = setdiff(newModuleIDs, currentModuleIDs, 'stable');
-                [~, removeIdx] = setdiff(currentModuleIDs, newModuleIDs);
+
+                % With 'stable', removeIdx is in ascending order. Removing
+                % from the end keeps the remaining indices valid.
+                [~, removeIdx] = setdiff(currentModuleIDs, newModuleIDs, 'stable');
 
                 % Remove any modules that were included but not any more
                 for i = numel(removeIdx):-1:1
