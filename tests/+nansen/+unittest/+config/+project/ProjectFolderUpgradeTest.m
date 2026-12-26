@@ -138,8 +138,10 @@ classdef ProjectFolderUpgradeTest < matlab.unittest.TestCase
         function testFailedUpgradeWarnsWithReason(testCase)
         %testFailedUpgradeWarnsWithReason The warning names cause and remedy
 
-            testCase.assumeEmpty(nansen.internal.setup.findInstallationProblems(), ...
-                "An incomplete installation skips the upgrade")
+            installationProblems = nansen.internal.setup.findInstallationProblems();
+            testCase.assumeEmpty(installationProblems, ...
+                "An incomplete installation skips the upgrade: " ...
+                + strjoin(installationProblems, "; "))
 
             testCase.stubUpgradeDialogs()
             [projectName, projectFolder] = testCase.createOldFormatProject("not-an-identifier");
