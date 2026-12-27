@@ -268,7 +268,6 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
         % folder along. A project folder beside it stays where it is, so
         % its catalog entry must keep naming that place.
 
-            import nansen.config.project.ProjectManager
             import nansen.internal.user.NansenUserSession
 
             userName = testCase.createProfile();
@@ -284,7 +283,7 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 'ShortName', {movedName, keptName}, ...
                 'Description', {'', ''}, ...
                 'Path', {fullfile(preferenceDirectory, 'projects', movedName), keptPath});
-            catalogPath = ProjectManager.getCatalogPath(preferenceDirectory);
+            catalogPath = nansen.config.project.ProjectManager.getCatalogPath(preferenceDirectory);
             mkdir(fileparts(catalogPath))
             save(catalogPath, 'projectCatalog')
 
