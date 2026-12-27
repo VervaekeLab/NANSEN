@@ -21,6 +21,7 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
     properties (Constant)
         CATALOG_FILENAME = 'project_catalog.mat'
+        LOCK_FILENAME = '.nansen_migration.lock'
     end
 
     methods (TestClassSetup)
@@ -475,6 +476,10 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), ...
                 UserDataLayout.CURRENT_VERSION)
+
+            % The session takes the migration lock for a directory without
+            % a version. A lock left behind would make every other MATLAB wait.
+            testCase.verifyFalse(isfile(fullfile(testCase.DefaultDirectory, testCase.LOCK_FILENAME)))
         end
 
         function testNewProfileGetsTheCurrentLayoutVersion(testCase)
@@ -493,6 +498,59 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(UserDataLayout.read(userDataDirectory), ...
                 UserDataLayout.CURRENT_VERSION)
+        end
+
+        function testSessionWithNothingToMigrateDoesNotWaitForTheLock(testCase)
+        % The lock belongs to another MATLAB, so this session must neither
+        % wait for it nor remove it
+
+            lockPath = testCase.createLockFile(testCase.DefaultDirectory);
+
+            testCase.restartSession();
+
+            testCase.verifyTrue(isfile(lockPath))
+        end
+
+        function testPreferenceDirectoryAsUserDataDoesNotWaitForTheLock(testCase)
+        % The user data folders are then in the preference directory to
+        % stay, so there is nothing to migrate
+
+            import nansen.internal.user.NansenUserSession
+
+            preferenceDirectory = NansenUserSession.getPrefdir(testCase.UserName);
+
+            testCase.UserSession.setUserDataDirectory(preferenceDirectory)
+            testCase.addTeardown(@() setUserDataDirectory(testCase.startSession(), ""))
+
+            lockPath = testCase.createLockFile(preferenceDirectory);
+
+            testCase.restartSession();
+
+            testCase.verifyTrue(isfile(lockPath))
+        end
+
+        function testLayoutIsCheckedAgainAfterWaitingForTheLock(testCase)
+        % Another MATLAB can take the directory to a later layout while
+        % this session waits for the lock
+
+            import nansen.internal.user.UserDataLayout
+
+            directory = testCase.DefaultDirectory;
+            testCase.addTeardown(@() UserDataLayout.write(directory))
+
+            % A directory without a version makes the session take the lock
+            UserDataLayout.remove(directory)
+            lockPath = testCase.createLockFile(directory);
+
+            % Stands in for another MATLAB finishing its migration
+            finishLater = timer('StartDelay', 0.5, 'TimerFcn', ...
+                @(~, ~) finishMigrationToLaterLayout(directory, lockPath));
+            testCase.addTeardown(@() delete(finishLater))
+            start(finishLater)
+
+            testCase.verifyError(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNewer')
+            testCase.verifyFalse(isfile(lockPath))
         end
 
         function testUnstoredLayoutVersionDoesNotStopTheSession(testCase)
@@ -675,6 +733,15 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             if isfolder(preferenceDirectory); rmdir(preferenceDirectory, "s"); end
         end
 
+        function lockPath = createLockFile(testCase, directory)
+        %createLockFile Create the migration lock file, as another MATLAB would
+
+            lockPath = fullfile(directory, testCase.LOCK_FILENAME);
+
+            fclose(fopen(lockPath, 'w'));
+            testCase.addTeardown(@() deleteFileIfPresent(lockPath))
+        end
+
         function filePath = createLegacySettingsFile(testCase)
         %createLegacySettingsFile Create a settings file in the preference directory
         %
@@ -708,6 +775,23 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             temporaryFolder = testCase.applyFixture(TemporaryFolderFixture);
             folderPath = fullfile(temporaryFolder.Folder, folderName);
         end
+    end
+end
+
+function finishMigrationToLaterLayout(directory, lockPath)
+%finishMigrationToLaterLayout Store a later layout version, and release the lock
+
+    import nansen.internal.user.UserDataLayout
+
+    UserDataLayout.write(directory, UserDataLayout.CURRENT_VERSION + 1)
+    delete(lockPath)
+end
+
+function deleteFileIfPresent(filePath)
+%deleteFileIfPresent Delete a file that a test can have removed already
+
+    if isfile(filePath)
+        delete(filePath)
     end
 end
 
