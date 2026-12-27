@@ -1729,6 +1729,12 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
         %   modal dialog opened from a timer callback, which would hold up
         %   the job that the callback interrupted until someone answers.
         %   The monitor checks again later.
+        %
+        %   Busy means that a setBusy scope of the app is active. The app
+        %   can not tell that other code is running, for example a script
+        %   started from the Command Window or a dialog that the app
+        %   opened outside such a scope, and the prompt then opens on top
+        %   of it.
 
             app.RestartMonitor = nansen.internal.user.RestartMonitor( ...
                 @() app.isIdle() && app.UserSession.isRestartNeeded());
