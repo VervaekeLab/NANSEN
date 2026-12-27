@@ -33,8 +33,13 @@ classdef (Sealed) UserDataLayout
         % FIRST_VERSION - Layout that moving the data out of MATLAB's
         % preference directory produces. A directory that a session finds
         % without a version file holds this layout, because a session
-        % stores CURRENT_VERSION in a directory that it creates.
+        % stores CURRENT_VERSION in a default directory that it creates
+        % when it starts.
         FIRST_VERSION = 1
+
+        % TEMPORARY_FILE_SUFFIX - Added to the path of the version file
+        % for the file that write creates before it replaces the version file
+        TEMPORARY_FILE_SUFFIX = ".tmp"
 
         CURRENT_VERSION = 1
     end
@@ -86,14 +91,23 @@ classdef (Sealed) UserDataLayout
         %   write(userDataDirectory) stores CURRENT_VERSION.
         %
         %   write(userDataDirectory, layoutVersion) stores layoutVersion.
+        %
+        %   The number is written to a temporary file in the same
+        %   directory, which then replaces the version file, so that a
+        %   write that fails leaves the stored version as it was.
 
             arguments
                 userDataDirectory (1,1) string
                 layoutVersion (1,1) double = nansen.internal.user.UserDataLayout.CURRENT_VERSION
             end
 
-            writelines(string(layoutVersion), ...
-                nansen.internal.user.UserDataLayout.getFilePath(userDataDirectory))
+            import nansen.internal.user.UserDataLayout
+
+            filePath = UserDataLayout.getFilePath(userDataDirectory);
+            temporaryFilePath = filePath + UserDataLayout.TEMPORARY_FILE_SUFFIX;
+
+            writelines(string(layoutVersion), temporaryFilePath)
+            movefile(temporaryFilePath, filePath, "f")
         end
 
         function remove(userDataDirectory)

@@ -6,7 +6,7 @@ function applyMigrationSteps(storedVersion, steps, recordVersion)
 %   recordVersion(step.Version) as soon as a step has finished. Data that
 %   is several versions behind therefore passes through every step
 %   between, and a chain that stops partway resumes after the last step
-%   that finished.
+%   whose version recordVersion stored.
 %
 %   steps is a struct array with the fields
 %       Version     - version of the data after this step. Versions must

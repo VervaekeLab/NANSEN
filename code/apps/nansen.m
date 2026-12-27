@@ -49,6 +49,9 @@ function hApp = nansen(userName, flags)
                 disp('Run nansen.setup to configure project or nansen.ProjectManager to change current project.')
             case 'Nansen:NoProjectsAvailable'
                 disp(ME.message)
+            case 'NANSEN:UserSession:UserDataLayoutNewer'
+                % The message says what to do. Show it, not a stack trace.
+                disp(ME.message)
             case 'MATLAB:class:InvalidSuperClass'
                 if contains(ME.message, 'uiw.abstract.AppWindow')
                     error('The Widgets Toolbox is required for running Nansen. Please run nansen.setup to install external toolboxes.')
