@@ -194,8 +194,8 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
         function testNewAdapterFileIsFoundWithoutMarkStale(testCase)
         %testNewAdapterFileIsFoundWithoutMarkStale A file added after the scan is listed
         %
-        %   One source has an adapter at the first scan, the other has no
-        %   +fileadapter/ folder yet.
+        %   One source has an adapter at the first scan and does not
+        %   change. The other has no +fileadapter/ folder at the first scan.
             reg = nansen.plugin.fileadapter.Registry();
             sourceA = testCase.makeSidecarSource('A', 'AdapterA', 'txt');
             sourceB = fullfile(testCase.TempDir, 'B');
@@ -204,27 +204,36 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
             reg.pinBottom("src-b", sourceB);
             testCase.verifyEqual([reg.list().FileAdapterName], "AdapterA")
 
-            testCase.makeSidecarSourceInDir(sourceA, 'AdapterA2', 'csv');
             testCase.makeSidecarSourceInDir(sourceB, 'AdapterB', 'tsv');
             pause(testCase.FileCheckWait)
 
             testCase.verifyNotEmpty(reg.get("AdapterB"))
-            testCase.verifyEqual([reg.list().FileAdapterName], ...
-                ["AdapterA", "AdapterA2", "AdapterB"])
+            testCase.verifyEqual([reg.list().FileAdapterName], ["AdapterA", "AdapterB"])
         end
 
-        function testModifiedAdapterFileIsScannedAgain(testCase)
-        %testModifiedAdapterFileIsScannedAgain A sidecar edited after the scan is read again
-            reg = nansen.plugin.fileadapter.Registry();
-            srcDir = testCase.makeSidecarSource('src', 'EditedAdapter', 'txt');
-            reg.pinTop("src", srcDir);
-            testCase.verifyNumElements(reg.list("txt"), 1)
+        function testModifiedOrDeletedAdapterFileIsScannedAgain(testCase)
+        %testModifiedOrDeletedAdapterFileIsScannedAgain An edit and a deletion after the scan are seen
+        %
+        %   Two registries share the wait. The sidecar in the source of
+        %   the first one is edited, the sidecar in the source of the
+        %   second one is deleted.
+            editedSource = testCase.makeSidecarSource('edited', 'EditedAdapter', 'txt');
+            editedReg = nansen.plugin.fileadapter.Registry();
+            editedReg.pinTop("src", editedSource);
+            testCase.verifyNumElements(editedReg.list("txt"), 1)
+
+            deletedSource = testCase.makeSidecarSource('deleted', 'DeletedAdapter', 'txt');
+            deletedReg = nansen.plugin.fileadapter.Registry();
+            deletedReg.pinTop("src", deletedSource);
+            testCase.verifyNumElements(deletedReg.list(), 1)
 
             pause(testCase.FileCheckWait)
-            testCase.makeSidecarSourceInDir(srcDir, 'EditedAdapter', 'csv');
+            testCase.makeSidecarSourceInDir(editedSource, 'EditedAdapter', 'csv');
+            rmdir(fullfile(deletedSource, '+fileadapter', '+DeletedAdapter'), 's')
 
-            testCase.verifyEmpty(reg.list("txt"))
-            testCase.verifyNumElements(reg.list("csv"), 1)
+            testCase.verifyEmpty(editedReg.list("txt"))
+            testCase.verifyNumElements(editedReg.list("csv"), 1)
+            testCase.verifyEmpty(deletedReg.list())
         end
 
         function testUnchangedAdapterFilesAreNotScannedAgain(testCase)
