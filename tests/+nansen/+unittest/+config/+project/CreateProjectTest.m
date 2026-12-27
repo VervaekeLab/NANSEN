@@ -225,6 +225,29 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
         end
 
+        function testCreationSucceedsWhenCurrentProjectCanNotBeReopened(testCase)
+        % The current project is deselected while the new one is built.
+        % Its folder can be gone when it is to be selected again, and the
+        % new project exists by then.
+
+            projectManager = testCase.ProjectManager;
+
+            currentRootDir = testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+
+            % Without its project object, the current project is opened
+            % again when it is selected
+            projectManager.reset()
+            rmdir(currentRootDir, 's')
+
+            testCase.verifyWarning( ...
+                @() projectManager.createProject('beta', 'A project', char(projectRootDir), false), ...
+                'NANSEN:ProjectManager:CurrentProjectNotRestored')
+
+            testCase.verifyTrue(projectManager.containsProject('beta'))
+            testCase.verifyEmpty(projectManager.CurrentProject)
+        end
+
         function testProjectInNewerLayoutIsRefusedByIndex(testCase)
         % Indexing the project manager is another way to open a project
 
