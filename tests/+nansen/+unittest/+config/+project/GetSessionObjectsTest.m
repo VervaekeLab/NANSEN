@@ -98,7 +98,7 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
         end
 
         function testProjectThatIsNotCurrentErrors(testCase)
-            testCase.createCurrentProjectWithoutSessions()
+            testCase.createCurrentProjectWithoutSessions("SecondProject");
 
             testCase.verifyError(@() testCase.Project.getSessionObjects(), ...
                 'NANSEN:Project:NotCurrentProject')
@@ -107,7 +107,7 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
         function testProjectWithoutSessionTableErrors(testCase)
             % A project made from a script has no session table until its
             % sessions are detected
-            project = testCase.createCurrentProjectWithoutSessions();
+            project = testCase.createCurrentProjectWithoutSessions("ProjectWithoutSessionTable");
 
             testCase.verifyError(@() project.getSessionObjects(), ...
                 'NANSEN:Project:NoSessionTable')
@@ -115,11 +115,18 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
-        function project = createCurrentProjectWithoutSessions(testCase)
+        function project = createCurrentProjectWithoutSessions(testCase, projectName)
         %createCurrentProjectWithoutSessions Make a second project the current project of the test profile
+        %
+        %   The project manager keeps project objects by name, also of a
+        %   project that was removed, so each test names its own project.
+            arguments
+                testCase
+                projectName (1,1) string
+            end
+
             import matlab.unittest.fixtures.TemporaryFolderFixture
             folder = testCase.applyFixture(TemporaryFolderFixture).Folder;
-            projectName = "ProjectWithoutSessions";
             projectManager = nansen.ProjectManager();
 
             % Teardowns run last in, first out: the mock project is made
@@ -131,6 +138,7 @@ classdef GetSessionObjectsTest < matlab.unittest.TestCase
 
             project = nansen.getCurrentProject();
             testCase.assertEqual(string(project.Name), projectName)
+            testCase.assertEqual(string(project.FolderPath), string(fullfile(folder, projectName)))
         end
     end
 end
