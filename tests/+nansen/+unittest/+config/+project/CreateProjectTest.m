@@ -24,14 +24,14 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.RootFolder = string(fixture.Folder);
 
             % The project manager is a singleton, so it is reset onto a
-            % temporary preference directory for the duration of a test and
+            % temporary user data directory for the duration of a test and
             % put back afterwards. Without this the tests would create
             % projects in the catalog of whoever runs them.
             testCase.ProjectManager = ...
                 nansen.config.project.ProjectManager.instance(fixture.Folder, 'reset');
 
             testCase.addTeardown(@() ...
-                nansen.config.project.ProjectManager.instance(nansen.prefdir, 'reset'));
+                nansen.config.project.ProjectManager.instance(nansen.userdatadir(), 'reset'));
         end
     end
 
