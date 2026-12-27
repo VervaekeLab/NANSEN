@@ -171,15 +171,16 @@ classdef NansenUserSession < handle
         %   session was running, and when another MATLAB has taken the user
         %   data directory to a later layout than this session started with.
         %
+        %   An update of the code is seen once MATLAB has loaded it, which
+        %   it does when the next command is run at the command prompt.
+        %   Until then the session runs the code that it started with. The
+        %   check does not make MATLAB load changed files, because code
+        %   that is running would continue with new methods on objects
+        %   that still have the properties of the class as it was loaded.
+        %
         %   See also nansen.internal.user.RestartMonitor
 
             import nansen.internal.user.UserDataLayout
-
-            % MATLAB looks for changed files when it shows the command
-            % prompt. A timer callback in a session that nobody types in
-            % reads the class files as they were at the last prompt, so
-            % the layout versions of updated code are not seen without this.
-            rehash
 
             tf = obj.hasCodeLayoutChanged() || ...
                 UserDataLayout.read(obj.getCurrentUserDataDirectory()) > obj.StartupLayoutVersion;
