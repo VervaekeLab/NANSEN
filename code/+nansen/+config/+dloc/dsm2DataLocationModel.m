@@ -27,10 +27,15 @@ function [dataLocations, variables, report] = dsm2DataLocationModel(dsmConfig, o
 %       data location lists the root folders of one computer, so the paths
 %       of other environments are reported and not converted. A model
 %       that names no active environment gets all its paths converted.
+%       The preferences are those of the file <config name>.local.json
+%       in the folder of the config, when dsmConfig is a path and that
+%       file exists: a model keeps the preferences of each computer there.
 %
 %   Input arguments:
 %       dsmConfig - Path to a Dataset Structure Model json file, or its
-%                   decoded struct. Validate it first (dsm validate).
+%                   decoded struct. Validate it first (dsm validate). A
+%                   decoded struct is converted with the preferences it
+%                   holds; no .local.json file is read for it.
 %       options.SessionEntity - Entity type to use as the NANSEN session.
 %       options.SubjectEntity - Entity type to use as the NANSEN subject.
 %
@@ -52,7 +57,9 @@ function [dataLocations, variables, report] = dsm2DataLocationModel(dsmConfig, o
     import nansen.config.dloc.dsmconversion.*
 
     if ischar(dsmConfig) || isstring(dsmConfig)
-        dsmConfig = jsondecode(fileread(dsmConfig));
+        configPath = string(dsmConfig);
+        dsmConfig = jsondecode(fileread(configPath));
+        dsmConfig = applyLocalPreferences(dsmConfig, configPath);
     end
 
     report = Report();
@@ -138,6 +145,27 @@ end
 
 % -------------------------------------------------------------------------
 
+function dsmConfig = applyLocalPreferences(dsmConfig, configPath)
+%applyLocalPreferences Take the preferences from the file <config name>.local.json next to the config
+%
+%   The preferences name the environment of a computer, so a Dataset
+%   Structure Model keeps them per computer in this file, which holds a
+%   preferences object and replaces the preferences of the shared config.
+    arguments
+        dsmConfig (1,1) struct
+        configPath (1,1) string
+    end
+
+    [folder, name] = fileparts(configPath);
+    localPath = fullfile(folder, name + ".local.json");
+    if isfile(localPath)
+        localConfig = jsondecode(fileread(localPath));
+        if isfield(localConfig, 'preferences')
+            dsmConfig.preferences = localConfig.preferences;
+        end
+    end
+end
+
 function [item, sessionLevel, usedFields, levelsBelowSession] = convertLocation(location, where, ...
         definitions, sessionEntity, subjectEntity, sessionKeys, subjectKeys, report)
 %convertLocation Convert one filesystem data location
@@ -222,8 +250,8 @@ function rootPaths = convertRootPaths(storagePaths, environment, where, report)
 %   session folders under the first root path.
 %
 %   environment is "" for a model that names no active environment. Every
-%   path is then converted, and the report says so for each path that
-%   names an environment.
+%   path is then converted, and the report says so for a data location
+%   whose paths name more than one environment.
     arguments
         storagePaths (1,:) cell
         environment (1,1) string
@@ -233,6 +261,7 @@ function rootPaths = convertRootPaths(storagePaths, environment, where, report)
 
     rootPaths = struct('Key', {}, 'Value', {}, 'DiskName', {}, 'DiskType', {});
     priorities = zeros(1, 0);
+    convertedEnvironments = strings(1, 0);
     for j = 1:numel(storagePaths)
         storagePath = storagePaths{j};
         here = where + ".rootStoragePaths[" + string(storagePath.identifier) + "]";
@@ -244,10 +273,9 @@ function rootPaths = convertRootPaths(storagePaths, environment, where, report)
                 "of the data location in NANSEN on the computer of that environment.")
             continue
         end
-        report.add(here + ".environment", "The model names no active environment " + ...
-            "(preferences.environmentIdentifier), so the root paths of all environments were converted. " + ...
-            "NANSEN scans every root path of a data location for sessions; remove the paths of other " + ...
-            "computers after importing.", environment == "" && pathEnvironment ~= "")
+        if pathEnvironment ~= ""
+            convertedEnvironments(end+1) = pathEnvironment; %#ok<AGROW>
+        end
 
         key = char(getOr(storagePath, 'uuid', ''));
         if isempty(key)
@@ -276,6 +304,13 @@ function rootPaths = convertRootPaths(storagePaths, environment, where, report)
     report.add(where + ".rootStoragePaths", "No root storage path is for the active environment '" + ...
         environment + "', so the data location has no root path. Add one in NANSEN.", ...
         isempty(rootPaths) && ~isempty(storagePaths))
+
+    convertedEnvironments = unique(convertedEnvironments, 'stable');
+    report.add(where + ".rootStoragePaths", "The model names no active environment " + ...
+        "(preferences.environmentIdentifier), so the root paths of all its environments were converted (" + ...
+        strjoin(convertedEnvironments, ", ") + "). NANSEN finds no session in this data location while " + ...
+        "one of its root paths does not exist on this computer; remove the paths of other computers " + ...
+        "after importing.", environment == "" && numel(convertedEnvironments) > 1)
 end
 
 function structure = convertLayout(layout, where, definitions, sessionEntity, subjectEntity, report)

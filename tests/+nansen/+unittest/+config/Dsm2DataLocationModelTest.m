@@ -32,19 +32,19 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             {'(?i)A(\.abf)$', '.ABF'}, ...
             {'(?i)(abf|xyz)$', 'ABF'}}
         % Patterns whose capture group can not be moved out of the pattern,
-        % or whose prefix can match text of different lengths, which a
-        % lookbehind does not reproduce. The second element is part of
-        % the reason the conversion gives.
+        % or whose prefix has a quantifier other than {n} or an
+        % alternation, which a lookbehind may match differently. The
+        % second element is part of the reason the conversion gives.
         refusedRegexCase = struct( ...
             'quantifiedGroup', {{'^(\d)+_', "quantified"}}, ...
             'groupInOptionalGroup', {{'^run(?:-(\d+))?$', "inside another group"}}, ...
             'groupInGroup', {{'^(?:sub-(\w+))_', "inside another group"}}, ...
-            'starPrefix', {{'^.*_(\d+)[a-z]\.ABF$', "different lengths"}}, ...
-            'plusPrefix', {{'^\w+(\d{2})', "different lengths"}}, ...
-            'openRangePrefix', {{'^\d{2,}_(\d+)', "different lengths"}}, ...
-            'optionalPrefix', {{'^(?:sub-)?(\w+)', "different lengths"}}, ...
-            'rangePrefix', {{'^\w{2,4}_(\d+)', "different lengths"}}, ...
-            'alternationInPrefixGroup', {{'^(?:ab|a)(\w+)', "different lengths"}})
+            'starPrefix', {{'^.*_(\d+)[a-z]\.ABF$', "quantifier other than {n}"}}, ...
+            'plusPrefix', {{'^\w+(\d{2})', "quantifier other than {n}"}}, ...
+            'openRangePrefix', {{'^\d{2,}_(\d+)', "quantifier other than {n}"}}, ...
+            'optionalPrefix', {{'^(?:sub-)?(\w+)', "quantifier other than {n}"}}, ...
+            'rangePrefix', {{'^\w{2,4}_(\d+)', "quantifier other than {n}"}}, ...
+            'alternationInPrefixGroup', {{'^(?:ab|a)(\w+)', "quantifier other than {n}"}})
         % Bounds past the end of the 13 characters of FileName give the
         % characters that are there, as a Python slice does.
         sliceCase = { ...
@@ -106,15 +106,19 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             model = jsondecode(fileread(fixture));
         end
 
-        function model = twoEnvironmentsModel(~)
+        function model = twoEnvironmentsModel(testCase)
         %twoEnvironmentsModel The decoded model with root paths for two environments, to modify in a test
         %
         %   The data location raw has a path for windows-lab and two for
         %   mac-analysis, processed has one for mac-analysis, and
         %   mac-analysis is the active environment.
+            model = jsondecode(fileread(testCase.twoEnvironmentsFixture()));
+        end
+
+        function fixture = twoEnvironmentsFixture(~)
+        %twoEnvironmentsFixture Path of the model file with root paths for two environments
             fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
                 '+fixture', 'datasetstructure', 'two-environments.json');
-            model = jsondecode(fileread(fixture));
         end
     end
 
@@ -258,8 +262,27 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
             raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
             testCase.verifyNumElements(raw.RootPath, 3)
-            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
-            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths";
+            testCase.verifyEqual(nnz(isRow), 1)
+            testCase.verifySubstring(report.Reason(isRow), "(windows-lab, mac-analysis)")
+            testCase.verifyFalse(any(report.Element == "dataLocations[processed].rootStoragePaths"), ...
+                'The paths of processed name one environment, so none is of another computer.')
+        end
+
+        function testLocalPreferencesFileNamesTheActiveEnvironment(testCase)
+            % The shared config names mac-analysis; the file next to it
+            % holds the preferences of this computer
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture).Folder;
+            configPath = fullfile(folder, 'two-environments.json');
+            copyfile(testCase.twoEnvironmentsFixture(), configPath)
+            localPreferences = struct('preferences', struct('environmentIdentifier', 'windows-lab'));
+            writelines(jsonencode(localPreferences), fullfile(folder, 'two-environments.local.json'))
+
+            dataLocations = nansen.config.dloc.dsm2DataLocationModel(configPath);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, {'D:\Data\TwoPhoton'})
         end
 
         function testFilePatternsAboveSessionLevelAreReported(testCase)
@@ -275,8 +298,8 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
             testCase.verifyEqual({variables.VariableName}, {'abf'})
             testCase.verifyTrue(any(report.Element == "dataLocations[garad].entityLayout[cells].filePatterns"))
-            testCase.verifyFalse(any(contains(testCase.Report.Element, "entityLayout[recording-files].filePatterns") ...
-                & contains(testCase.Report.Reason, "above the session level")), ...
+            testCase.verifyFalse(any(contains(report.Element, "entityLayout[recording-files].filePatterns") ...
+                & contains(report.Reason, "above the session level")), ...
                 'The file patterns of the session level are converted.')
         end
 

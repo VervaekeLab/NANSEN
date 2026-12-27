@@ -25,9 +25,10 @@ function [nansenPattern, isConverted, reason] = convertRegexToWholeMatch(dsmPatt
 %       ^run(?:-(\d+))?$, so it can not be moved out of that group
 %     - the capture group is quantified, as in ^(\d)+_
 %     - the text before or after the group has a top level alternation
-%     - the text before the group can match text of different lengths:
-%       it has a quantifier other than {n} (*, +, ?, {n,} or {n,m}) or an
-%       alternation inside a group, as in ^.*_(\d+) or ^(?:sub-)?(\w+).
+%     - the text before the group has a quantifier other than {n} (*, +,
+%       ?, {n,} or {n,m}) or an alternation inside a group, as in
+%       ^.*_(\d+) or ^(?:sub-)?(\w+). Such text can match in more than
+%       one way, also where every way has the same length.
 %       The model's regex search repeats a greedy element as often as it
 %       can, while NANSEN's search takes the first position where the
 %       lookbehind matches, so the two can return different text: '2' and
@@ -76,8 +77,8 @@ function [nansenPattern, isConverted, reason] = convertRegexToWholeMatch(dsmPatt
         reason = "the text around its capture group has a top level alternation";
         return
     elseif hasVariableLength(prefix)
-        reason = "the text before its capture group can match text of different lengths " + ...
-            "(*, +, ?, {n,}, {n,m} or an alternation), which a lookbehind matches differently";
+        reason = "the text before its capture group has a quantifier other than {n} " + ...
+            "(*, +, ?, {n,} or {n,m}) or an alternation, which a lookbehind may match differently";
         return
     end
 
@@ -164,11 +165,12 @@ function tf = hasTopLevelAlternation(pattern)
 end
 
 function tf = hasVariableLength(pattern)
-%hasVariableLength True when a pattern can match text of different lengths
+%hasVariableLength True when a pattern has a quantifier other than {n}, or an alternation
 %
-%   True for a quantifier other than {n} (*, +, ?, {n,} or {n,m}) and for
-%   an alternation, outside character classes and also inside groups.
-%   Alternatives of equal length count as well.
+%   True for *, +, ?, {n,} and {n,m} and for an alternation, outside
+%   character classes and also inside groups. Alternatives of equal
+%   length count as well, so true does not always mean that the pattern
+%   matches text of different lengths.
     tf = false;
     inClass = false;
     i = 1;
