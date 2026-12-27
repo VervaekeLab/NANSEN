@@ -578,11 +578,16 @@ classdef (Abstract) FileAdapter < handle & matlab.mixin.CustomDisplay
         %   function-based file adapter is a folder with a fileadapter.json
         %   and read and write functions, not a class, and is created as a
         %   nansen.dataio.DynamicFileAdapter.
+        %
+        %   The function also takes the flags of the FileAdapter
+        %   constructor after the file path, such as '-w'. A class-based
+        %   file adapter gets them; a function-based file adapter has no
+        %   use for them and they are left out.
             arguments
                 fileAdapterInfo (1,1) struct
             end
 
-            if isfield(fileAdapterInfo, 'IsDynamic') && isequal(fileAdapterInfo.IsDynamic, true)
+            if fileAdapterInfo.IsDynamic
                 functionName = fileAdapterInfo.FunctionName;
                 constructorFcn = @(filePath, varargin) ...
                     nansen.dataio.DynamicFileAdapter(functionName, filePath);
