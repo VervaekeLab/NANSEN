@@ -550,8 +550,8 @@ function variables = convertFilePatternsBelowSession(levels, item, where, identi
 %   below it are dropped.
 %
 %   NANSEN finds the file of a variable by its file pattern alone, so the
-%   matchPattern and excludePatterns of these levels are reported and not
-%   applied.
+%   name rule (matchPattern or pathComponentTemplate) and the
+%   excludePatterns of these levels are reported and not applied.
     variables = struct.empty;
     subfolders = strings(1, 0);
     for j = 1:numel(levels)
@@ -561,10 +561,16 @@ function variables = convertFilePatternsBelowSession(levels, item, where, identi
         isFixedFolder = ~isFile && isfield(level, 'fixedName') && ~getOr(level, 'isVariable', true);
 
         hasFilePatterns = (isFile || isFixedFolder) && ~isempty(asList(level, 'filePatterns'));
-        report.add(levelWhere + ".matchPattern", "Not applied: NANSEN finds the files of a level " + ...
+        nameRule = "";
+        if isfield(level, 'matchPattern')
+            nameRule = "matchPattern";
+        elseif isfield(level, 'pathComponentTemplate')
+            nameRule = "pathComponentTemplate";
+        end
+        report.add(levelWhere + "." + nameRule, "Not applied: NANSEN finds the files of a level " + ...
             "below the session by their file patterns only, so it also finds a file that a file " + ...
-            "pattern matches and the level's matchPattern does not.", ...
-            hasFilePatterns && isFile && isfield(level, 'matchPattern'))
+            "pattern matches and the level's " + nameRule + " does not.", ...
+            hasFilePatterns && isFile && nameRule ~= "")
         report.add(levelWhere + ".excludePatterns", "Not applied: NANSEN finds the files of a level " + ...
             "below the session by their file patterns only, so it also finds an excluded file that " + ...
             "a file pattern matches.", hasFilePatterns && ~isempty(asList(level, 'excludePatterns')))

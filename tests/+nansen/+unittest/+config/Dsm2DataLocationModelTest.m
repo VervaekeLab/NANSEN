@@ -31,6 +31,8 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             {'^\d{6}_\d+[a-z]', '170518_1a'}, ...
             {'(?i)A(\.abf)$', '.ABF'}, ...
             {'(?i)(abf|xyz)$', 'ABF'}}
+        % The forms of a quantifier in braces in a file pattern
+        braceQuantifier = struct('exact', "{2}", 'range', "{1,3}", 'atLeast', "{2,}", 'atMost', "{,3}")
         % Patterns whose capture group can not be moved out of the pattern,
         % or whose prefix has a quantifier other than {n} or an
         % alternation, which a lookbehind may match differently. The
@@ -437,6 +439,14 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             [expression, ~, isConverted] = convert("^sub\d{2}.{session_id}\.nii$");
             testCase.verifyTrue(isConverted)
             testCase.verifyEqual(expression, "^sub*.nii$")
+        end
+
+        function testEveryQuantifierFormAfterAClassIsSkipped(testCase, braceQuantifier)
+            % Braces with digits and at most one comma are a quantifier
+            expression = nansen.config.dloc.dsmconversion.convertFilePatternToWildcard( ...
+                "^TT\d" + braceQuantifier + "\.ntt$", "session_id");
+
+            testCase.verifyEqual(expression, "^TT*.ntt$")
         end
 
         function testApproximationMatchingEveryFileIsRefused(testCase)
