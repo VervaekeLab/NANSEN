@@ -477,6 +477,10 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), ...
                 UserDataLayout.CURRENT_VERSION)
+
+            % The session takes the migration lock for a directory without
+            % a version. A lock left behind would make every other MATLAB wait.
+            testCase.verifyFalse(isfile(fullfile(testCase.DefaultDirectory, testCase.LOCK_FILENAME)))
         end
 
         function testNewProfileGetsTheCurrentLayoutVersion(testCase)
@@ -497,29 +501,13 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 UserDataLayout.CURRENT_VERSION)
         end
 
-        function testMigrationLockIsReleasedWhenTheSessionHasStarted(testCase)
-        % A lock left behind would make every other MATLAB wait
-
-            import nansen.internal.user.NansenUserSession
-            import nansen.internal.user.UserDataLayout
-
-            % A directory without a version makes the session take the lock
-            UserDataLayout.remove(testCase.DefaultDirectory)
-
-            testCase.restartSession()
-
-            testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), ...
-                UserDataLayout.CURRENT_VERSION)
-            testCase.verifyFalse(isfile(fullfile(testCase.DefaultDirectory, testCase.LOCK_FILENAME)))
-        end
-
         function testSessionWithNothingToMigrateDoesNotWaitForTheLock(testCase)
         % The lock belongs to another MATLAB, so this session must neither
         % wait for it nor remove it
 
             lockPath = testCase.createLockFile(testCase.DefaultDirectory);
 
-            testCase.restartSession()
+            testCase.restartSession();
 
             testCase.verifyTrue(isfile(lockPath))
         end
@@ -530,15 +518,14 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             import nansen.internal.user.NansenUserSession
 
-            userName = testCase.UserSession.CurrentUserName;
-            preferenceDirectory = NansenUserSession.getPrefdir(userName);
+            preferenceDirectory = NansenUserSession.getPrefdir(testCase.UserName);
 
             testCase.UserSession.setUserDataDirectory(preferenceDirectory)
-            testCase.addTeardown(@() setUserDataDirectory(NansenUserSession.instance(), ""))
+            testCase.addTeardown(@() setUserDataDirectory(testCase.startSession(), ""))
 
             lockPath = testCase.createLockFile(preferenceDirectory);
 
-            testCase.restartSession()
+            testCase.restartSession();
 
             testCase.verifyTrue(isfile(lockPath))
         end
@@ -547,22 +534,14 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
         % Another MATLAB can take the directory to a later layout while
         % this session waits for the lock
 
-            import nansen.internal.user.NansenUserSession
             import nansen.internal.user.UserDataLayout
 
-            userName = testCase.UserSession.CurrentUserName;
             directory = testCase.DefaultDirectory;
-
-            % Teardown runs in reverse order. Later tests need the session
-            % of the test profile, or instance() would open the real one.
-            testCase.addTeardown( ...
-                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false))
             testCase.addTeardown(@() UserDataLayout.write(directory))
 
             % A directory without a version makes the session take the lock
             UserDataLayout.remove(directory)
             lockPath = testCase.createLockFile(directory);
-            NansenUserSession.instance(userName, "reset");
 
             % Stands in for another MATLAB finishing its migration
             finishLater = timer('StartDelay', 0.5, 'TimerFcn', ...
@@ -570,8 +549,7 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(finishLater))
             start(finishLater)
 
-            testCase.verifyError( ...
-                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false), ...
+            testCase.verifyError(@() testCase.restartSession(), ...
                 'NANSEN:UserSession:UserDataLayoutNewer')
             testCase.verifyFalse(isfile(lockPath))
         end
