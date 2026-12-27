@@ -238,7 +238,7 @@ classdef ProjectManager < handle
                 obj.addProject(name, description, projectRootDir);
             catch MECause
                 obj.discardProjectFolder(projectRootDir, isExistingFolder)
-                obj.changeProject(currentProject)
+                obj.restoreCurrentProject(currentProject)
                 ME = MException('Nansen:CreateProjectFailed', ...
                     'Failed to create project with name "%s"', name);
                 ME = ME.addCause(MECause);
@@ -249,7 +249,7 @@ classdef ProjectManager < handle
             if setAsCurrentProject
                 obj.changeProject(name)
             else
-                obj.changeProject(currentProject)
+                obj.restoreCurrentProject(currentProject)
             end
         end
 
@@ -817,6 +817,23 @@ classdef ProjectManager < handle
     end
 
     methods (Access = private)
+        function restoreCurrentProject(obj, projectName)
+        %restoreCurrentProject Select the project that was current before
+        %
+        %   A project that can not be opened again is reported, and no
+        %   project is selected then. The work that deselected the project
+        %   is done by now, and an error from here would report that work
+        %   as failed.
+
+            try
+                obj.changeProject(projectName)
+            catch ME
+                warning('NANSEN:ProjectManager:CurrentProjectNotRestored', ...
+                    ['No project is selected, because the project "%s" could ' ...
+                     'not be opened again.\nReason: %s'], projectName, ME.message)
+            end
+        end
+
         function idx = getProjectIndex(obj, projectName)
         %getProjectIndex Get catalog index from name
 
