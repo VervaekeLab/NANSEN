@@ -221,10 +221,10 @@ classdef Project < nansen.module.Module
         %   before loading it. With false, the default, loadData raises an
         %   error for such a file and Session.downloadDataFile downloads it.
         %
-        %   Neither happens in a parallel worker, such as a task of the
-        %   task queue: the worker can not read the NANSEN user session, so
-        %   loadData does not ask the source and finds a placeholder as an
-        %   empty file.
+        %   Neither happens where no NANSEN user session can be read, which
+        %   can be the case in a parallel worker, such as a task of the task
+        %   queue: loadData then does not ask the source and finds a
+        %   placeholder as an empty file. See nansen.dataio.RemoteFileSource.
         %
         %   See also setRemoteFileSource
             arguments
