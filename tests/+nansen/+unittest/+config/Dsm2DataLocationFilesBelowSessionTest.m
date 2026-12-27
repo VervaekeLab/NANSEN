@@ -35,6 +35,13 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
             testCase.verifyEqual(bold.FileType, '.nii.gz')
         end
 
+        function testPatternDescriptionBelowSessionBecomesVariableDescription(testCase)
+            [~, variables] = nansen.config.dloc.dsm2DataLocationModel(testCase.Model);
+
+            bold = variables(strcmp({variables.VariableName}, 'bold'));
+            testCase.verifyEqual(bold.Description, 'Functional run, NIfTI')
+        end
+
         function testNameInSessionAndFixedFolderIsQualifiedBySubfolder(testCase)
             % A sidecar file in the day folder and one in its funct folder
             model = testCase.Model;

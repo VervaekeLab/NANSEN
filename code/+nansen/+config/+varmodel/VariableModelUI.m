@@ -826,6 +826,12 @@ classdef VariableModelUI < applify.apptable & nansen.config.mixin.HasDataLocatio
         function addVariableToTable(obj, variableItem)
             numRows = obj.NumRows;
 
+            % The rows are a copy of the model's items. A copy made before
+            % a field was added to the blank item lacks the field, and a
+            % row is added only to rows with the fields of the new item
+            if ~isempty(obj.Data)
+                obj.Data = nansen.config.varmodel.VariableModel.addMissingFields(obj.Data);
+            end
             obj.addRow(numRows+1, variableItem)
 
             % Place as next visible row:
