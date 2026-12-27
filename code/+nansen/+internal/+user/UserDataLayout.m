@@ -33,7 +33,8 @@ classdef (Sealed) UserDataLayout
         % FIRST_VERSION - Layout that moving the data out of MATLAB's
         % preference directory produces. A directory that a session finds
         % without a version file holds this layout, because a session
-        % stores CURRENT_VERSION in a directory that it creates.
+        % stores CURRENT_VERSION in a default directory that it creates
+        % when it starts.
         FIRST_VERSION = 1
 
         % TEMPORARY_FILE_SUFFIX - Added to the path of the version file
