@@ -49,13 +49,16 @@ classdef DynamicFileAdapter < nansen.dataio.FileAdapter
     methods (Access = protected)
         function data = readData(obj, varargin)
             % Session.loadData passes the variable name and name-value
-            % options to load; the read function takes the file only
+            % options to load. They are not passed on: a read function
+            % named in fileadapter.json, such as load or readtable, would
+            % take them as arguments of its own
             data = obj.ReadFunction(obj.Filename);
         end
 
         function writeData(obj, data, varargin)
-            % Session.saveData passes the variable name; the write
-            % function takes the file and the data only
+            % Session.saveData passes the variable name. It is not passed
+            % on: a write function named in fileadapter.json would take it
+            % as an argument of its own
             if ~isempty(obj.WriteFunction)
                 obj.WriteFunction(obj.Filename, data)
             else
@@ -71,6 +74,14 @@ classdef DynamicFileAdapter < nansen.dataio.FileAdapter
             else
                 error('File adapter does not have a viewer') % Todo: Reuse superclass exception
             end
+        end
+    end
+
+    methods (Hidden)
+        function className = classname(obj)
+        %classname Name of the file adapter, which a class-based file adapter has as its class name
+            nameParts = strsplit(obj.FileAdapterNamespace, ".");
+            className = char(nameParts(end));
         end
     end
 

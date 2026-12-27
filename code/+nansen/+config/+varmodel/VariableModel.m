@@ -348,7 +348,7 @@ classdef VariableModel < utility.data.StorableCatalog %& utility.data.mixin.Cata
                 error('This is a bug. Please report')
             end
 
-            fileAdapterFcn = str2func(fileAdapterList(isMatch).FunctionName);
+            fileAdapterFcn = nansen.dataio.FileAdapter.getConstructorFcn(fileAdapterList(isMatch));
         end
 
         function varNames = getVariableNamesOfType(obj, typeName)
