@@ -391,9 +391,10 @@ classdef NansenUserSession < handle
         function warnIfUpdatedWhileRunning(obj)
         %warnIfUpdatedWhileRunning Tell the user once to restart after an update
         %
-        %   MATLAB applies a pulled change to the running session at once,
-        %   so the session then looks for its data where the new code
-        %   expects it, while the startup that moves the data has not run.
+        %   MATLAB applies a pulled change to the running session when the
+        %   next command is run at the command prompt. The session then
+        %   looks for its data where the new code expects it, while the
+        %   startup that moves the data has not run.
 
             import nansen.internal.user.UserDataLayout
 
