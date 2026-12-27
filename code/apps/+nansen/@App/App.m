@@ -4584,8 +4584,6 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
             else
                 [fileAdapterMeta, adapterType] = nansen.plugin.fileadapter.internal.attributes2meta(S);
 
-                % A data variable creates its file adapter by calling the
-                % adapter's class, so the file adapter must be class-based.
                 fileAdapterMeta.ImplementationType = "Class";
 
                 nansen.plugin.fileadapter.createFileAdapter(targetPath, fileAdapterMeta, adapterType)

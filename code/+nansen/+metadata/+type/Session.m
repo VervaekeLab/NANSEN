@@ -717,7 +717,7 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
                 error('NANSEN:Session:MultipleFileAdapters', 'This is a bug. Please report')
             end
 
-            fileAdapterFcn = str2func(fileAdapterList(isMatch).FunctionName);
+            fileAdapterFcn = nansen.dataio.FileAdapter.getConstructorFcn(fileAdapterList(isMatch));
         end
 
         function viewDataVariable(obj, varName)

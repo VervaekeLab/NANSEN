@@ -566,6 +566,36 @@ classdef (Abstract) FileAdapter < handle & matlab.mixin.CustomDisplay
 
     methods (Static)
 
+        function constructorFcn = getConstructorFcn(fileAdapterInfo)
+        %getConstructorFcn Function that creates the file adapter of a file adapter list entry
+        %
+        %   constructorFcn = nansen.dataio.FileAdapter.getConstructorFcn(fileAdapterInfo)
+        %   returns a function handle that takes a file path and returns
+        %   the file adapter that fileAdapterInfo describes for that file.
+        %   fileAdapterInfo is one entry of nansen.dataio.listFileAdapters.
+        %
+        %   A class-based file adapter is created by its class. A
+        %   function-based file adapter is a folder with a fileadapter.json
+        %   and read and write functions, not a class, and is created as a
+        %   nansen.dataio.DynamicFileAdapter.
+        %
+        %   The function also takes the flags of the FileAdapter
+        %   constructor after the file path, such as '-w'. A class-based
+        %   file adapter gets them; a function-based file adapter has no
+        %   use for them and they are left out.
+            arguments
+                fileAdapterInfo (1,1) struct
+            end
+
+            if fileAdapterInfo.IsDynamic
+                functionName = fileAdapterInfo.FunctionName;
+                constructorFcn = @(filePath, varargin) ...
+                    nansen.dataio.DynamicFileAdapter(functionName, filePath);
+            else
+                constructorFcn = str2func(fileAdapterInfo.FunctionName);
+            end
+        end
+
         function fileAdapterTable = buildFileAdapterTable(fileList)
         %buildFileAdapterTable Build fileadapter info table from list of files.
         %
