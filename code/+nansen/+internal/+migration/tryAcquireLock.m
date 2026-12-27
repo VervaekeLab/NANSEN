@@ -8,21 +8,22 @@ function releaseLock = tryAcquireLock(directory, options)
 %   report the failure in its own terms.
 %
 %   Name-value arguments:
-%       TimeoutSeconds - How long to wait for another MATLAB. Default 120.
+%       TimeoutSeconds - How long to wait for another MATLAB. The default
+%                        is that of nansen.internal.migration.acquireLock.
 %
 %   Throws NANSEN:Migration:LockTimeout when another MATLAB holds the lock
 %   for longer than that.
 
     arguments
         directory (1,1) string
-        options.TimeoutSeconds (1,1) double {mustBeNonnegative} = 120
+        options.TimeoutSeconds (1,1) double {mustBeNonnegative}
     end
 
     releaseLock = [];
+    acquireLockArguments = namedargs2cell(options);
 
     try
-        releaseLock = nansen.internal.migration.acquireLock( ...
-            directory, TimeoutSeconds=options.TimeoutSeconds);
+        releaseLock = nansen.internal.migration.acquireLock(directory, acquireLockArguments{:});
     catch ME
         if strcmp(ME.identifier, 'NANSEN:Migration:LockTimeout')
             rethrow(ME)
