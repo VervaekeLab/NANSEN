@@ -182,10 +182,85 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             missingDirectory = testCase.createTemporaryDirectory('unavailable');
 
+            % Teardown runs in reverse order: the settings file is removed
+            % before the session starts on the default directory again
             testCase.addTeardown(@() testCase.restartOnDefaultDirectory())
-            testCase.restartWithPreference(missingDirectory);
+            legacyFilePath = testCase.createLegacySettingsFile();
 
+            userSession = testCase.restartWithPreference(missingDirectory);
+
+            % Nothing is moved out of the preference directory
+            testCase.verifyTrue(isfile(legacyFilePath))
+
+            % The session saves nothing where the data belongs
+            testCase.verifyEqual(userSession.getCurrentUserDataDirectory(), testCase.DefaultDirectory)
+            nansen.localpath('user_settings');
             testCase.verifyFalse(isfolder(missingDirectory))
+        end
+
+        function testPreferredDirectoryWithoutUserDataIsReported(testCase)
+        % Another MATLAB release can have moved the data out of the
+        % directory, and the directory stays when it holds other files
+
+            import nansen.internal.user.UserDataLayout
+
+            emptiedDirectory = testCase.createTemporaryDirectory('emptied');
+            mkdir(emptiedDirectory)
+
+            testCase.addTeardown(@() testCase.restartOnDefaultDirectory())
+            userSession = testCase.restartWithPreference(emptiedDirectory);
+
+            testCase.verifyEqual(userSession.getCurrentUserDataDirectory(), testCase.DefaultDirectory)
+            testCase.verifyFalse(isfile(UserDataLayout.getFilePath(emptiedDirectory)))
+        end
+
+        function testCatalogIsKeptWhenPreferredDirectoryReturns(testCase)
+        % The session that started without the directory has an empty
+        % catalog, and must not save it over the one in the directory
+
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.createProfile();
+            preferredDirectory = testCase.createTemporaryDirectory('returning');
+            awayDirectory = [preferredDirectory, '_away'];
+            catalogPath = fullfile(preferredDirectory, 'projects', testCase.CATALOG_FILENAME);
+
+            userSession = NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+            userSession.setUserDataDirectory(preferredDirectory)
+            userSession.getProjectManager().addProject( ...
+                "first", "", fullfile(preferredDirectory, 'projects', 'first'))
+            NansenUserSession.instance(userName, "reset");
+
+            % The drive is disconnected while the session starts, and
+            % connected again while the session runs
+            movefile(preferredDirectory, awayDirectory)
+            userSession = testCase.verifyWarning( ...
+                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false), ...
+                'NANSEN:UserSession:UserDataDirectoryUnavailable');
+            movefile(awayDirectory, preferredDirectory)
+
+            userSession.getProjectManager().addProject( ...
+                "second", "", fullfile(preferredDirectory, 'projects', 'second'))
+
+            S = load(catalogPath, 'projectCatalog');
+            testCase.verifyEqual(string({S.projectCatalog.Name}), "first")
+        end
+
+        function testDirectoryInUseCanReplaceBrokenPreference(testCase)
+        % The preferred directory can be gone for good. Naming the
+        % directory that the session uses instead must end the warning.
+
+            missingDirectory = testCase.createTemporaryDirectory('gone');
+
+            testCase.addTeardown(@() testCase.restartOnDefaultDirectory())
+            userSession = testCase.restartWithPreference(missingDirectory);
+
+            userSession.setUserDataDirectory("")
+
+            preferenceValue = nansen.internal.user.Preferences.readValue( ...
+                nansen.prefdir, "UserDataDirectory");
+            testCase.verifyEqual(preferenceValue, "")
+            testCase.verifyWarningFree(@() testCase.restartSession())
         end
 
         function testRemovedEmptyFolderIsNotReportedAsMoved(testCase)
@@ -445,6 +520,49 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             preferences.UserDataDirectory = "";
 
             testCase.restartSession();
+        end
+
+        function userName = createProfile(testCase)
+        %createProfile Name a second throwaway profile, and end the session of the test profile
+        %
+        %   The profile gets its directories when a test starts a session
+        %   for it. Teardown ends that session and removes the directories.
+        %   The setup of the next test starts the session of the test
+        %   profile again.
+
+            userName = "test_" + string(nansen.util.getuuid());
+            testCase.addTeardown(@() testCase.deleteProfile(userName))
+
+            nansen.internal.user.NansenUserSession.instance(testCase.UserName, "reset");
+        end
+
+        function deleteProfile(~, userName)
+        %deleteProfile End the session of a profile, and remove its two directories
+
+            import nansen.internal.user.NansenUserSession
+
+            preferenceDirectory = NansenUserSession.getPrefdir(userName);
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(userName);
+
+            NansenUserSession.instance(userName, "reset");
+
+            if isfolder(userDataDirectory); rmdir(userDataDirectory, "s"); end
+            if isfolder(preferenceDirectory); rmdir(preferenceDirectory, "s"); end
+        end
+
+        function filePath = createLegacySettingsFile(testCase)
+        %createLegacySettingsFile Create a settings file in the preference directory
+        %
+        %   The folder holding it is one that a session moves out of the
+        %   preference directory. Teardown removes the folder.
+
+            import nansen.internal.user.NansenUserSession
+
+            legacyFolder = fullfile(NansenUserSession.getPrefdir(testCase.UserName), 'settings');
+            filePath = fullfile(legacyFolder, 'legacy.txt');
+
+            utility.filewrite(filePath, 'legacy')
+            testCase.addTeardown(@() rmdir(legacyFolder, "s"))
         end
 
         function restorePreference(testCase, userDataDirectory)
