@@ -780,11 +780,19 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
             end
 
             if isfile(filePath)
+                isCheckedForOnlineFile = obj.downloadIfOnlineOnly(filePath, variableInfo, varName);
+
                 L = dir(filePath);
                 if L.bytes==0
-                    error('NANSEN:Session:EmptyFile', ...
-                        ['Can not load data for "%s" because file is ', ...
-                        'empty (0 bytes)'], varName)
+                    message = sprintf('Can not load data for "%s" because file is empty (0 bytes)', varName);
+                    if ~isCheckedForOnlineFile
+                        message = sprintf(['%s. Files stored online are not checked here, because the ', ...
+                            'current project can not be read: there is no NANSEN user session that ', ...
+                            'can be read (as in a parallel worker), or no current project. If the ', ...
+                            'file is a placeholder for a file stored online, download it first ', ...
+                            'with sessionObject.downloadDataFile("%s").'], message, varName);
+                    end
+                    error('NANSEN:Session:EmptyFile', '%s', message)
                 end
 
                 switch variableInfo.FileAdapter
@@ -817,6 +825,46 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
                 end
             else
                 error('NANSEN:Session:VariableNotFound', 'Variable ''%s'' was not found.', varName)
+            end
+        end
+
+        function downloadDataFile(obj, varName)
+        %downloadDataFile Download the file of a variable that is stored online
+        %
+        %   sessionObj.downloadDataFile(varName) downloads the file that holds
+        %   the variable varName when the file in the session folder is a
+        %   placeholder for a file stored online. A file that is already
+        %   local is left as it is. The project names the source of online
+        %   files with Project.setRemoteFileSource.
+        %
+        %   varName must be a variable of the project's variable model. The
+        %   method takes none of the name-value options with which
+        %   loadData finds the file of a variable that is not in the model.
+        %
+        %   See also nansen.dataio.RemoteFileSource
+
+            arguments
+                obj (1,1) nansen.metadata.type.Session
+                varName (1,1) string
+            end
+
+            [filePath, variableInfo] = obj.getDataFilePath(varName, '-r');
+            if ~isfile(filePath)
+                error('NANSEN:Session:VariableNotFound', 'Variable ''%s'' was not found.', varName)
+            end
+
+            source = obj.getRemoteFileSource(variableInfo.DataLocation);
+            if isempty(source)
+                error('NANSEN:Session:NoRemoteFileSource', ...
+                    ['No source of online files is available. Either the current project names ', ...
+                     'none (name a subclass of nansen.dataio.RemoteFileSource with ', ...
+                     'project.setRemoteFileSource), or the class it names is not on the MATLAB ', ...
+                     'path, or there is no current project or no NANSEN user session that can ', ...
+                     'be read here (as in a parallel worker).'])
+            end
+
+            if source.isOnlineOnly(filePath)
+                source.download(filePath)
             end
         end
 
@@ -1373,6 +1421,95 @@ classdef Session < nansen.metadata.abstract.MetadataEntity & nansen.session.HasS
 
             % Remove spaces from foldername:
             folderName = strrep(folderName, ' ', '_');
+        end
+    end
+
+    methods (Access = private) % Files stored online
+        function isChecked = downloadIfOnlineOnly(obj, filePath, variableInfo, varName)
+        %downloadIfOnlineOnly Make sure a file is local before it is loaded
+        %
+        %   A placeholder for an online file is downloaded when the project
+        %   preference AutoDownloadRemoteFiles is true. Otherwise loading
+        %   stops with an error that says how to download the file, since a
+        %   download can be large and take long.
+        %
+        %   isChecked is false when the current project could not be read,
+        %   so that it is not known whether the project has a source of
+        %   online files.
+
+            [source, isChecked] = obj.getRemoteFileSource(variableInfo.DataLocation);
+            if isempty(source) || ~source.isOnlineOnly(filePath)
+                return
+            end
+
+            preferences = nansen.getCurrentProject().Preferences;
+            isAutoDownload = isfield(preferences, 'AutoDownloadRemoteFiles') ...
+                && preferences.AutoDownloadRemoteFiles;
+
+            if isAutoDownload
+                source.download(filePath)
+            else
+                error('NANSEN:Session:FileIsOnlineOnly', ...
+                    ['The file of variable "%s" is stored online and has not been downloaded: %s\n', ...
+                     'Download it with sessionObject.downloadDataFile("%s"), or call ', ...
+                     'project.setAutoDownloadRemoteFiles(true) to download files when they are loaded.'], ...
+                    varName, filePath, varName)
+            end
+        end
+
+        function [source, hasProject] = getRemoteFileSource(obj, dataLocationName)
+        %getRemoteFileSource The project's source of online files for a data location
+        %
+        %   Returns [] when no user session is active or it can not be
+        %   read (as in a parallel worker), when there is no current
+        %   project, when the project names no source, or when the class it
+        %   names is not on the MATLAB path. The last case gives the
+        %   warning NANSEN:Session:RemoteFileSourceNotFound, so that local
+        %   files still load on a computer without the module that holds
+        %   the source.
+        %
+        %   hasProject is false in the first two cases, where the current
+        %   project could not be read.
+
+            source = [];
+            try
+                project = nansen.getCurrentProject();
+            catch exception
+                % A session object can load data where the user session
+                % can not be read. A process-based worker has none until
+                % the code it runs starts one, and a thread-based worker
+                % may not read it, because getappdata is not supported
+                % there. No source is asked then, and a placeholder fails
+                % the check for an empty file.
+                isWithoutUserSession = any(strcmp(exception.identifier, ...
+                    {'NANSEN:NoActiveUserSession', 'parallel:threadpool:DisallowedBuiltin'}));
+                if ~isWithoutUserSession
+                    rethrow(exception)
+                end
+                project = [];
+            end
+            hasProject = ~isempty(project);
+            if ~hasProject
+                return
+            end
+
+            preferences = project.Preferences;
+            if ~isfield(preferences, 'RemoteFileSource') || isempty(preferences.RemoteFileSource)
+                return
+            end
+
+            if isempty(meta.class.fromName(preferences.RemoteFileSource))
+                warning('NANSEN:Session:RemoteFileSourceNotFound', ...
+                    ['The project names "%s" as its source of online files, but the class ', ...
+                     'is not on the MATLAB path, so files stored online can not be downloaded. ', ...
+                     'Add the module that holds it to the path, or call ', ...
+                     'project.setRemoteFileSource("") to remove the source.'], ...
+                    preferences.RemoteFileSource)
+                return
+            end
+
+            sourceConstructor = str2func(preferences.RemoteFileSource);
+            source = sourceConstructor(obj.getDataLocationRootDir(dataLocationName));
         end
     end
 
