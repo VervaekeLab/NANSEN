@@ -234,6 +234,75 @@ classdef Project < nansen.module.Module
             obj.Preferences.AutoDownloadRemoteFiles = isAutoDownload;
         end
 
+        function sessions = getSessionObjects(obj, sessionIDs)
+        %getSessionObjects Session objects of the project that can load and save data
+        %
+        %   sessions = project.getSessionObjects() returns an object for
+        %   every session in the project's master session table.
+        %
+        %   sessions = project.getSessionObjects(sessionIDs) returns the
+        %   sessions with the given IDs, in the given order. An empty list
+        %   of IDs returns no sessions.
+        %
+        %   Each object has the project's data location and variable models,
+        %   which Session.loadData and Session.saveData need; the NANSEN app
+        %   gives them to the sessions it creates in the same way. The
+        %   objects are created anew, because the session table caches the
+        %   objects it has made before, and those can lack the models. The
+        %   project must be the current project, because the session table
+        %   completes its data location paths from the current project.
+        %
+        %   Each call returns objects of its own. A property set on one
+        %   of them is written to the session table, and not to another
+        %   object of the same session, such as one from an earlier call or
+        %   the one the NANSEN app holds.
+            arguments
+                obj (1,1) nansen.config.project.Project
+                sessionIDs (1,:) string = string.empty(1, 0)
+            end
+
+            currentProject = nansen.getCurrentProject();
+            if isempty(currentProject) || ~strcmp(currentProject.Name, obj.Name)
+                error('NANSEN:Project:NotCurrentProject', ...
+                    ['Sessions can only be created for the current project. ', ...
+                     'Make "%s" the current project with nansen.ProjectManager().changeProject("%s").'], ...
+                    obj.Name, obj.Name)
+            end
+
+            % A project gets its session table when its sessions are
+            % detected, so a project made from a script can lack one
+            catalog = obj.MetaTableCatalog;
+            hasSessionTable = ~isempty(catalog.Table) && any(catalog.Table.IsMaster & ...
+                contains(catalog.Table.MetaTableClass, 'session', 'IgnoreCase', true));
+            if ~hasSessionTable
+                error('NANSEN:Project:NoSessionTable', ...
+                    ['The project "%s" has no session table. Detect its sessions first, in the ', ...
+                     'NANSEN app or with nansen.config.initializeSessionTable.'], obj.Name)
+            end
+
+            sessionTable = catalog.getMasterMetaTable('session');
+            tableSessionIDs = string(sessionTable.entries.(sessionTable.SchemaIdName));
+            if nargin < 2
+                rowIndices = 1:numel(tableSessionIDs);
+            else
+                [isFound, rowIndices] = ismember(sessionIDs, tableSessionIDs);
+                if ~all(isFound)
+                    error('NANSEN:Project:SessionNotFound', ...
+                        'The session table of "%s" has no session with the ID: %s.', ...
+                        obj.Name, strjoin(sessionIDs(~isFound), ', '))
+                end
+            end
+
+            [sessions, isCreated] = sessionTable.getMetaObjects(rowIndices, ...
+                'DataLocationModel', obj.DataLocationModel, ...
+                'VariableModel', obj.VariableModel, 'UseCache', false);
+            if ~all(isCreated)
+                error('NANSEN:Project:SessionCreationFailed', ...
+                    'No session object could be created for the session ID: %s.', ...
+                    strjoin(tableSessionIDs(rowIndices(~isCreated)), ', '))
+            end
+        end
+
         function setWriteMetaTableCsvCopies(obj, isEnabled)
         %setWriteMetaTableCsvCopies Set whether saving a metatable also writes a CSV copy
         %
