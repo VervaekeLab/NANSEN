@@ -530,6 +530,24 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfile(UserDataLayout.getFilePath(testCase.DefaultDirectory)))
         end
 
+        function testMovedDataKeepsItsLayoutVersion(testCase)
+        % The version tells which migration steps the data has had, so it
+        % comes from the directory that held the data, and not from the
+        % code that moves it
+
+            import nansen.internal.user.UserDataLayout
+
+            laterVersion = UserDataLayout.CURRENT_VERSION + 1;
+
+            % Teardown runs in reverse order: the data is moved back first
+            testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
+            UserDataLayout.write(testCase.DefaultDirectory, laterVersion)
+
+            newDirectory = testCase.moveUserDataDirectory('laterlayout');
+
+            testCase.verifyEqual(UserDataLayout.read(newDirectory), laterVersion)
+        end
+
         function testSessionOnCurrentCodeDoesNotAskForARestart(testCase)
             testCase.verifyWarningFree(@() testCase.UserSession.getCurrentUserDataDirectory())
         end

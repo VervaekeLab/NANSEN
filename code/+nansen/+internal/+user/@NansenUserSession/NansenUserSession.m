@@ -203,6 +203,8 @@ classdef NansenUserSession < handle
                 newDirectory (1,1) string
             end
 
+            import nansen.internal.user.UserDataLayout
+
             newDirectory = obj.validateUserDataDirectory(newDirectory);
             oldDirectory = obj.getCurrentUserDataDirectory();
 
@@ -232,6 +234,11 @@ classdef NansenUserSession < handle
             end
             obj.ProjectManager.reset()
 
+            % The version tells which migration steps the data has had, so
+            % it is the one of the directory that holds the data, and not
+            % the one of the code that moves it
+            layoutVersion = max(UserDataLayout.read(oldDirectory), UserDataLayout.FIRST_VERSION);
+
             isNewFolder = ~isfolder(newDirectory);
             if isNewFolder; mkdir(newDirectory); end
 
@@ -248,8 +255,8 @@ classdef NansenUserSession < handle
             obj.Preferences.UserDataDirectory = obj.toPreferenceValue(newDirectory);
             obj.UserDataDirectoryOverride = '';
             obj.updateUserDataRedirect(newDirectory)
-            obj.storeUserDataLayoutVersion(newDirectory)
-            nansen.internal.user.UserDataLayout.remove(oldDirectory)
+            obj.storeUserDataLayoutVersion(newDirectory, layoutVersion)
+            UserDataLayout.remove(oldDirectory)
             obj.ProjectManager.relocate(oldDirectory, newDirectory, obj.USER_DATA_FOLDER_NAMES)
 
             % The old directory is the user's own when it was a chosen
