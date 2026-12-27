@@ -228,6 +228,7 @@ classdef ProjectManager < handle
 
                 nansen.config.project.Project.updateProjectConfiguration(projectRootDir, projectInfo)
                 nansen.config.project.Project.updateModuleConfiguration(projectRootDir, projectInfo)
+                nansen.config.project.ProjectFolderLayout.write(projectRootDir)
 
                 % Create a project instance and initialize the project
                 newProject = nansen.config.project.Project(name, projectRootDir);
@@ -237,7 +238,7 @@ classdef ProjectManager < handle
                 obj.addProject(name, description, projectRootDir);
             catch MECause
                 obj.discardProjectFolder(projectRootDir, isExistingFolder)
-                obj.changeProject(currentProject)
+                obj.restoreCurrentProject(currentProject)
                 ME = MException('Nansen:CreateProjectFailed', ...
                     'Failed to create project with name "%s"', name);
                 ME = ME.addCause(MECause);
@@ -248,7 +249,7 @@ classdef ProjectManager < handle
             if setAsCurrentProject
                 obj.changeProject(name)
             else
-                obj.changeProject(currentProject)
+                obj.restoreCurrentProject(currentProject)
             end
         end
 
@@ -572,6 +573,7 @@ classdef ProjectManager < handle
                 if isempty(s)
                     projectObj = [];
                 else
+                    nansen.config.project.ProjectFolderLayout.migrate(s.Path)
                     projectObj = nansen.config.project.Project(s.Name, s.Path);
                     obj.ProjectCache(name) = projectObj;
                 end
@@ -587,6 +589,10 @@ classdef ProjectManager < handle
         %
         %   changeProject(obj, name) changes the current project to project
         %   with given name
+        %
+        %   The project is opened first, which brings its folder to the
+        %   current layout. A project that can not be opened does not
+        %   become the current project, and the error says why.
 
             arguments
                 obj (1,1) nansen.config.project.ProjectManager
@@ -608,6 +614,12 @@ classdef ProjectManager < handle
                 end
             else
                 newProjectName = '';
+            end
+
+            if ~isempty(newProjectName)
+                % Opened before anything is switched, so that an error
+                % leaves the current project as it is
+                obj.getProjectObject(newProjectName);
             end
 
             oldProjectName = obj.CurrentProject;
@@ -805,6 +817,23 @@ classdef ProjectManager < handle
     end
 
     methods (Access = private)
+        function restoreCurrentProject(obj, projectName)
+        %restoreCurrentProject Select the project that was current before
+        %
+        %   A project that can not be opened again is reported, and no
+        %   project is selected then. The work that deselected the project
+        %   is done by now, and an error from here would report that work
+        %   as failed.
+
+            try
+                obj.changeProject(projectName)
+            catch ME
+                warning('NANSEN:ProjectManager:CurrentProjectNotRestored', ...
+                    ['No project is selected, because the project "%s" could ' ...
+                     'not be opened again.\nReason: %s'], projectName, ME.message)
+            end
+        end
+
         function idx = getProjectIndex(obj, projectName)
         %getProjectIndex Get catalog index from name
 
@@ -994,10 +1023,10 @@ classdef ProjectManager < handle
         %   pathStr = getProjectCatalogPath(catalogName, subfolder)
         %   optionally specifies a subfolder within the project root
         %   directory where to store the catalog. Default subfolder is
-        %   /Configurations.
+        %   the configuration folder of the project.
 
             if nargin < 2
-                subfolder = 'Configurations';
+                subfolder = nansen.config.project.Project.CONFIG_FOLDER_NAME;
             end
 
             pm = nansen.ProjectManager;

@@ -43,6 +43,20 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir))
         end
 
+        function createProjectInNewerLayout(testCase, name)
+        %createProjectInNewerLayout Create a project, as a later version of NANSEN left it
+        %
+        %   The project is created without being selected, so that no
+        %   project object is kept for it.
+
+            import nansen.config.project.ProjectFolderLayout
+
+            projectRootDir = fullfile(testCase.RootFolder, name);
+            testCase.ProjectManager.createProject(name, 'A project', char(projectRootDir), false)
+
+            ProjectFolderLayout.write(projectRootDir, ProjectFolderLayout.CURRENT_VERSION + 1)
+        end
+
         function folderPath = makeFolderHolding(testCase, entryName)
         %makeFolderHolding Create a folder that holds one named file
             folderPath = fullfile(testCase.RootFolder, 'occupied');
@@ -185,6 +199,79 @@ classdef CreateProjectTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
             testCase.verifyTrue(testCase.ProjectManager.containsProject('beta'))
+        end
+
+        function testCreatedProjectHoldsTheCurrentLayoutVersion(testCase)
+        % Created without being opened, so that opening can not store it
+
+            import nansen.config.project.ProjectFolderLayout
+
+            testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+
+            testCase.ProjectManager.createProject('beta', 'A project', char(projectRootDir), false)
+
+            testCase.verifyEqual(ProjectFolderLayout.read(projectRootDir), ...
+                ProjectFolderLayout.CURRENT_VERSION)
+        end
+
+        function testProjectInNewerLayoutDoesNotBecomeCurrent(testCase)
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            testCase.verifyError(@() testCase.ProjectManager.changeProject('beta'), ...
+                'NANSEN:Project:LayoutNewer')
+
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
+        end
+
+        function testProjectWithoutFolderDoesNotBecomeCurrent(testCase)
+        % A project folder can be on a drive that is not connected
+
+            testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+            testCase.ProjectManager.createProject('beta', 'A project', char(projectRootDir), false)
+
+            rmdir(projectRootDir, 's')
+
+            testCase.verifyError(@() testCase.ProjectManager.changeProject('beta'), ?MException)
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
+        end
+
+        function testCreationSucceedsWhenCurrentProjectCanNotBeReopened(testCase)
+        % The current project is deselected while the new one is built.
+        % Its folder can be gone when it is to be selected again, and the
+        % new project exists by then.
+
+            projectManager = testCase.ProjectManager;
+
+            currentRootDir = testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+
+            % Without its project object, the current project is opened
+            % again when it is selected
+            projectManager.reset()
+            rmdir(currentRootDir, 's')
+
+            testCase.verifyWarning( ...
+                @() projectManager.createProject('beta', 'A project', char(projectRootDir), false), ...
+                'NANSEN:ProjectManager:CurrentProjectNotRestored')
+
+            testCase.verifyTrue(projectManager.containsProject('beta'))
+            testCase.verifyEmpty(projectManager.CurrentProject)
+        end
+
+        function testProjectInNewerLayoutIsRefusedByIndex(testCase)
+        % Indexing the project manager is another way to open a project
+
+            testCase.createProject('alpha');
+            testCase.createProjectInNewerLayout('beta');
+
+            projectManager = testCase.ProjectManager;
+            isNewerProject = projectManager.ProjectNames == "beta";
+
+            testCase.verifyError(@() projectManager(isNewerProject), ...
+                'NANSEN:Project:LayoutNewer')
         end
 
         function testCreationSelectsTheNewProjectByDefault(testCase)
