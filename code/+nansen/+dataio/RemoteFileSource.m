@@ -15,11 +15,13 @@ classdef (Abstract) RemoteFileSource < handle
 %       project.setRemoteFileSource("mymodule.dataio.MyFileSource")
 %       project.setAutoDownloadRemoteFiles(true)
 %
-%   Files are checked only where the NANSEN user session can be read. A
-%   parallel worker can not read it, so a method that runs on a worker,
-%   such as a task of the task queue, finds a placeholder as an empty
-%   file. Download the files such a method loads first, with
-%   Session.downloadDataFile.
+%   Files are checked only where a NANSEN user session is active and can
+%   be read. A thread-based parallel worker can never read it. A
+%   process-based worker has a user session only when the code it runs
+%   starts one, and it is then the session of the default user profile.
+%   A method that runs on a worker, such as a task of the task queue, can
+%   therefore find a placeholder as an empty file. Download the files
+%   such a method loads first, with Session.downloadDataFile.
 %
 %   A subclass constructor takes one input, the root folder of the data
 %   location that holds the file, and passes it to this constructor. A
