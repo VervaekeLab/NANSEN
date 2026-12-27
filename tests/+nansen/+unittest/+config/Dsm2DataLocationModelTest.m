@@ -90,15 +90,19 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
             model = jsondecode(fileread(fixture));
         end
 
-        function model = twoEnvironmentsModel(~)
+        function model = twoEnvironmentsModel(testCase)
         %twoEnvironmentsModel The decoded model with root paths for two environments, to modify in a test
         %
         %   The data location raw has a path for windows-lab and two for
         %   mac-analysis, processed has one for mac-analysis, and
         %   mac-analysis is the active environment.
+            model = jsondecode(fileread(testCase.twoEnvironmentsFixture()));
+        end
+
+        function fixture = twoEnvironmentsFixture(~)
+        %twoEnvironmentsFixture Path of the model file with root paths for two environments
             fixture = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
                 '+fixture', 'datasetstructure', 'two-environments.json');
-            model = jsondecode(fileread(fixture));
         end
     end
 
@@ -242,8 +246,27 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
             raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
             testCase.verifyNumElements(raw.RootPath, 3)
-            isRow = report.Element == "dataLocations[raw].rootStoragePaths[lab-windows].environment";
-            testCase.verifyTrue(any(isRow & contains(report.Reason, "all environments were converted")))
+            isRow = report.Element == "dataLocations[raw].rootStoragePaths";
+            testCase.verifyEqual(nnz(isRow), 1)
+            testCase.verifySubstring(report.Reason(isRow), "(windows-lab, mac-analysis)")
+            testCase.verifyFalse(any(report.Element == "dataLocations[processed].rootStoragePaths"), ...
+                'The paths of processed name one environment, so none is of another computer.')
+        end
+
+        function testLocalPreferencesFileNamesTheActiveEnvironment(testCase)
+            % The shared config names mac-analysis; the file next to it
+            % holds the preferences of this computer
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture).Folder;
+            configPath = fullfile(folder, 'two-environments.json');
+            copyfile(testCase.twoEnvironmentsFixture(), configPath)
+            localPreferences = struct('preferences', struct('environmentIdentifier', 'windows-lab'));
+            writelines(jsonencode(localPreferences), fullfile(folder, 'two-environments.local.json'))
+
+            dataLocations = nansen.config.dloc.dsm2DataLocationModel(configPath);
+
+            raw = dataLocations(strcmp({dataLocations.Name}, 'raw'));
+            testCase.verifyEqual({raw.RootPath.Value}, {'D:\Data\TwoPhoton'})
         end
 
         function testFilePatternsAboveSessionLevelAreReported(testCase)
@@ -259,8 +282,8 @@ classdef Dsm2DataLocationModelTest < matlab.unittest.TestCase
 
             testCase.verifyEqual({variables.VariableName}, {'abf'})
             testCase.verifyTrue(any(report.Element == "dataLocations[garad].entityLayout[cells].filePatterns"))
-            testCase.verifyFalse(any(contains(testCase.Report.Element, "entityLayout[recording-files].filePatterns") ...
-                & contains(testCase.Report.Reason, "above the session level")), ...
+            testCase.verifyFalse(any(contains(report.Element, "entityLayout[recording-files].filePatterns") ...
+                & contains(report.Reason, "above the session level")), ...
                 'The file patterns of the session level are converted.')
         end
 
