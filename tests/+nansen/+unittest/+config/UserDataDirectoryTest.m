@@ -9,6 +9,9 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 %       runtests('nansen.unittest.config.UserDataDirectoryTest')
 
     properties
+        % UserName - Name of the throwaway profile that the tests run on
+        UserName (1,1) string
+
         UserSession nansen.internal.user.NansenUserSession
         ProjectManager nansen.config.project.ProjectManager
 
@@ -22,14 +25,25 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function setupProject(testCase)
-            testCase.applyFixture(nansen.fixture.ProjectFixture)
+            fixture = testCase.applyFixture(nansen.fixture.ProjectFixture);
+            testCase.UserName = fixture.UserSession.CurrentUserName;
+
+            testCase.fatalAssertTrue(startsWith(testCase.UserName, "test_"), ...
+                "The tests move user data, and must run on a throwaway profile.")
         end
     end
 
     methods (TestMethodSetup)
         function getSession(testCase)
-            testCase.UserSession = nansen.internal.user.NansenUserSession.instance();
-            testCase.ProjectManager = nansen.ProjectManager();
+        % A test that ends the session, or whose session fails to start,
+        % leaves no session active. The session is therefore started by
+        % name here, and the test stops if that does not give the session
+        % of the throwaway profile.
+
+            testCase.UserSession = testCase.startSession();
+            testCase.fatalAssertEqual(string(testCase.UserSession.CurrentUserName), testCase.UserName)
+
+            testCase.ProjectManager = testCase.UserSession.getProjectManager();
             testCase.DefaultDirectory = testCase.UserSession.getCurrentUserDataDirectory();
         end
     end
@@ -166,20 +180,11 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
         function testMissingPreferredDirectoryIsReported(testCase)
         % A drive that is not connected must not look like an empty profile
 
-            import nansen.internal.user.NansenUserSession
-
-            userName = testCase.UserSession.CurrentUserName;
             missingDirectory = testCase.createTemporaryDirectory('unavailable');
 
-            testCase.addTeardown(@() testCase.restartOnDefaultDirectory(userName))
+            testCase.addTeardown(@() testCase.restartOnDefaultDirectory())
+            testCase.restartWithPreference(missingDirectory);
 
-            preferences = testCase.UserSession.Preferences;
-            preferences.UserDataDirectory = string(missingDirectory);
-            NansenUserSession.instance(userName, "reset");
-
-            testCase.verifyWarning( ...
-                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false), ...
-                'NANSEN:UserSession:UserDataDirectoryUnavailable')
             testCase.verifyFalse(isfolder(missingDirectory))
         end
 
@@ -189,14 +194,12 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
 
             import nansen.internal.user.NansenUserSession
 
-            userName = testCase.UserSession.CurrentUserName;
-            legacyFolder = fullfile(NansenUserSession.getPrefdir(userName), 'settings');
+            legacyFolder = fullfile(NansenUserSession.getPrefdir(testCase.UserName), 'settings');
 
             utility.filewrite(fullfile(nansen.localpath('user_settings'), 'marker.txt'), 'marker')
             mkdir(legacyFolder)
 
-            NansenUserSession.instance(userName, "reset");
-            output = evalc('NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);');
+            output = evalc('testCase.restartSession();');
 
             testCase.verifyFalse(isfolder(legacyFolder))
             testCase.verifyFalse(contains(output, "moved out of MATLAB's preference directory"))
@@ -356,14 +359,11 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
         function testStartingASessionStoresTheLayoutVersion(testCase)
         % The next migration reads this number to know where to start
 
-            import nansen.internal.user.NansenUserSession
             import nansen.internal.user.UserDataLayout
 
             UserDataLayout.remove(testCase.DefaultDirectory)
 
-            userName = testCase.UserSession.CurrentUserName;
-            NansenUserSession.instance(userName, "reset");
-            NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+            testCase.restartSession();
 
             testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), ...
                 UserDataLayout.CURRENT_VERSION)
@@ -399,23 +399,52 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 @() testCase.UserSession.setUserDataDirectory("") )
         end
 
-        function restartOnDefaultDirectory(~, userName)
+        function userSession = startSession(testCase)
+        %startSession Get the session of the test profile, and start it if none is active
+        %
+        %   The profile is named, because a call without a name starts a
+        %   session of the default profile when no session is active. On a
+        %   developer's machine that is the developer's own profile.
+
+            userSession = nansen.internal.user.NansenUserSession.instance( ...
+                testCase.UserName, "force", true, ConfirmNewUser=false);
+        end
+
+        function userSession = restartSession(testCase)
+        %restartSession End the session of the test profile, and start it again
+
+            nansen.internal.user.NansenUserSession.instance(testCase.UserName, "reset");
+            userSession = testCase.startSession();
+        end
+
+        function userSession = restartWithPreference(testCase, userDataDirectory)
+        %restartWithPreference Start the session again with a preference that it can not use
+        %
+        %   Sets the UserDataDirectory preference without moving the data,
+        %   and verifies that the start reports the directory. The caller
+        %   adds restartOnDefaultDirectory as teardown.
+
+            preferences = testCase.UserSession.Preferences;
+            preferences.UserDataDirectory = string(userDataDirectory);
+
+            userSession = testCase.verifyWarning(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataDirectoryUnavailable');
+        end
+
+        function restartOnDefaultDirectory(testCase)
         %restartOnDefaultDirectory Clear the preference, and start the session again
         %
         %   The tests that follow need a session of the test profile whose
         %   project manager reads the default directory.
 
-            import nansen.internal.user.NansenUserSession
-
             warningState = warning('off', 'NANSEN:UserSession:UserDataDirectoryUnavailable');
             restoreWarning = onCleanup(@() warning(warningState));
 
-            userSession = NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+            userSession = testCase.startSession();
             preferences = userSession.Preferences;
             preferences.UserDataDirectory = "";
 
-            NansenUserSession.instance(userName, "reset");
-            NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);
+            testCase.restartSession();
         end
 
         function restorePreference(testCase, userDataDirectory)
