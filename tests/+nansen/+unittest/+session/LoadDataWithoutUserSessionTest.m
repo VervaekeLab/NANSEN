@@ -45,8 +45,7 @@ classdef LoadDataWithoutUserSessionTest < matlab.unittest.TestCase
                 'DataLocationModel', project.DataLocationModel, ...
                 'VariableModel', variableModel);
 
-            LocalData = testCase.StoredValue; % Saved by name
-            save(fullfile(testCase.Session.getSessionFolder('MockData'), 'local_data.mat'), 'LocalData')
+            testCase.saveLocalData()
 
             % The fixture's teardown starts the test profile's user
             % session again to remove the mock project
@@ -70,6 +69,33 @@ classdef LoadDataWithoutUserSessionTest < matlab.unittest.TestCase
                 testCase.Session, testCase.VariableName);
 
             testCase.verifyEqual(fetchOutputs(future), testCase.StoredValue)
+        end
+
+        function testEmptyFileSaysThatOnlineFilesAreNotChecked(testCase)
+            % Without a user session no source of online files is asked,
+            % so a placeholder is reported as an empty file
+            testCase.addTeardown(@() testCase.saveLocalData())
+            fclose(fopen(testCase.localDataPath(), 'w'));
+
+            try
+                testCase.Session.loadData(testCase.VariableName);
+                testCase.verifyFail('Loading an empty file must raise an error.')
+            catch exception
+                testCase.verifyEqual(exception.identifier, 'NANSEN:Session:EmptyFile')
+                testCase.verifySubstring(exception.message, 'downloadDataFile("LocalData")')
+            end
+        end
+    end
+
+    methods (Access = private)
+        function filePath = localDataPath(testCase)
+            filePath = fullfile(testCase.Session.getSessionFolder('MockData'), 'local_data.mat');
+        end
+
+        function saveLocalData(testCase)
+        %saveLocalData Write the file of the variable LocalData
+            LocalData = testCase.StoredValue; % Saved by name
+            save(testCase.localDataPath(), 'LocalData')
         end
     end
 end
