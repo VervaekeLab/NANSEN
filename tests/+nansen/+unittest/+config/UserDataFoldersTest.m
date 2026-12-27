@@ -462,6 +462,23 @@ classdef UserDataFoldersTest < matlab.unittest.TestCase
             UserDataLayout.write(directory)
 
             testCase.verifyEqual(UserDataLayout.read(directory), UserDataLayout.CURRENT_VERSION)
+            testCase.verifyEqual(testCase.listEntries(directory), UserDataLayout.FILENAME)
+        end
+
+        function testFailedWriteKeepsTheStoredLayoutVersion(testCase)
+        % A write that fails must not leave an empty version file, which
+        % reads as a directory that no session has set up
+
+            import nansen.internal.user.UserDataLayout
+
+            directory = testCase.createDirectoryPair();
+            UserDataLayout.write(directory)
+
+            % A folder in the place of the temporary file makes the write fail
+            mkdir(UserDataLayout.getFilePath(directory) + UserDataLayout.TEMPORARY_FILE_SUFFIX)
+
+            testCase.verifyError(@() UserDataLayout.write(directory), ?MException)
+            testCase.verifyEqual(UserDataLayout.read(directory), UserDataLayout.CURRENT_VERSION)
         end
 
         function testUnreadableLayoutVersionCountsAsZero(testCase)

@@ -26,6 +26,10 @@ classdef (Sealed) UserDataLayout
 
     properties (Constant)
         FILENAME = "user_data_layout_version.txt"
+
+        % TEMPORARY_FILE_SUFFIX - Added to the path of the version file
+        % for the file that write creates before it replaces the version file
+        TEMPORARY_FILE_SUFFIX = ".tmp"
         CURRENT_VERSION = 1
     end
 
@@ -72,6 +76,10 @@ classdef (Sealed) UserDataLayout
 
         function write(userDataDirectory)
         %write Store the current layout version in a user data directory
+        %
+        %   The number is written to a temporary file in the same
+        %   directory, which then replaces the version file, so that a
+        %   write that fails leaves the stored version as it was.
 
             arguments
                 userDataDirectory (1,1) string
@@ -79,8 +87,11 @@ classdef (Sealed) UserDataLayout
 
             import nansen.internal.user.UserDataLayout
 
-            writelines(string(UserDataLayout.CURRENT_VERSION), ...
-                UserDataLayout.getFilePath(userDataDirectory))
+            filePath = UserDataLayout.getFilePath(userDataDirectory);
+            temporaryFilePath = filePath + UserDataLayout.TEMPORARY_FILE_SUFFIX;
+
+            writelines(string(UserDataLayout.CURRENT_VERSION), temporaryFilePath)
+            movefile(temporaryFilePath, filePath, "f")
         end
 
         function remove(userDataDirectory)
