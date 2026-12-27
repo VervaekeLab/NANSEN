@@ -565,6 +565,8 @@ classdef ProjectManagerUI < handle
                 obj.uialert(msg, 'Changed Project', 'success')
             catch ME
                 obj.uialert(ME.message, 'Failed to Change Project')
+                % The checkbox that was ticked for the project is cleared
+                obj.updateProjectTableData()
                 return
             end
 
