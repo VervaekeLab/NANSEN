@@ -101,6 +101,9 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
         % for nansen to update states for data location indicators.
         DiskConnectionMonitor (1,1) nansen.internal.system.DiskConnectionMonitor
 
+        % RestartMonitor - Notices an update that needs a restart of nansen
+        RestartMonitor nansen.internal.user.RestartMonitor
+
         % Context menu for session table. Todo: Need to generalize this to
         % flexibly update when tables are changed.
         SessionContextMenu matlab.ui.container.ContextMenu
@@ -215,6 +218,8 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
                 app.initializeDiskConnectionMonitor()
             end
 
+            app.initializeRestartMonitor()
+
             if nargout == 0
                 clear app
             end
@@ -233,6 +238,10 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
 
             if ~isempty(app.DiskConnectionMonitor)
                 delete(app.DiskConnectionMonitor)
+            end
+
+            if ~isempty(app.RestartMonitor)
+                delete(app.RestartMonitor)
             end
 
             app.deleteMetaTableListeners()
@@ -1711,6 +1720,54 @@ classdef App < uiw.abstract.AppWindow & nansen.mixin.UserSettings & ...
             cache.startFileChangeMonitoring()
             app.MetaTableFileChangedListener = addlistener(cache, ...
                 'FileChangedOnDisk', @(~, evt) app.onMetaTableFileChangedOnDisk(evt));
+        end
+
+        function initializeRestartMonitor(app)
+        %initializeRestartMonitor Watch for a data layout that changed under the app
+        %
+        %   The check finds nothing while the app is busy. The prompt is a
+        %   modal dialog opened from a timer callback, which would hold up
+        %   the job that the callback interrupted until someone answers.
+        %   The monitor checks again later.
+        %
+        %   Busy means that a setBusy scope of the app is active. The app
+        %   can not tell that other code is running, for example a script
+        %   started from the Command Window or a dialog that the app
+        %   opened outside such a scope, and the prompt then opens on top
+        %   of it.
+
+            app.RestartMonitor = nansen.internal.user.RestartMonitor( ...
+                @() app.isIdle() && app.UserSession.isRestartNeeded());
+
+            addlistener(app.RestartMonitor, 'RestartNeeded', ...
+                @(s, e) app.onRestartNeeded());
+        end
+
+        function onRestartNeeded(app)
+        %onRestartNeeded Offer once to restart after the layout of the data changed
+        %
+        %   The dialog opens without warning while the user can be typing,
+        %   so the default answer is the one that closes nothing.
+        %
+        %   The text covers both causes: this copy of NANSEN was updated,
+        %   or another MATLAB with a later version of NANSEN moved the
+        %   data. In the second case the restart stops with a message to
+        %   update NANSEN.
+
+            question = ['The layout of NANSEN''s data has changed since ' ...
+                'this session started, so NANSEN may not find your settings ' ...
+                'and option presets. Restart NANSEN to continue. If the ' ...
+                'restart reports that the data is newer than this version ' ...
+                'of NANSEN, update NANSEN and start it again.'];
+
+            answer = app.MessageDisplay.ask(question, ...
+                'Title', 'Restart NANSEN', ...
+                'Alternatives', ["Restart Now", "Later"], ...
+                'DefaultAnswer', "Later");
+
+            if strcmp(answer, 'Restart Now')
+                nansen.restart()
+            end
         end
 
         function initializeDiskConnectionMonitor(app)
