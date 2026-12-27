@@ -3,7 +3,11 @@ classdef (Sealed) ProjectFolderLayout
 %
 %   CURRENT_VERSION identifies the layout that this code reads and writes.
 %   A change that moves or renames anything in a project folder adds a step
-%   to getMigrationSteps and sets CURRENT_VERSION to its Version.
+%   to getMigrationSteps and sets CURRENT_VERSION to its Version. It also
+%   updates the folder resources/project_folder_template beside this file
+%   and nansen.internal.refactor.reorganizeProjectFolder, because both
+%   write a folder that ProjectManager.createProject stores CURRENT_VERSION
+%   in.
 %
 %   The version is stored in the LayoutVersion field of project.nansen.json.
 %   A project is created with CURRENT_VERSION. A project whose file has no
