@@ -685,15 +685,15 @@ classdef Project < nansen.module.Module
                     module = nansen.module.Module.fromName(addedModuleID{i});
                     obj.IncludedModules = [module, obj.IncludedModules];
 
-                    % Update variable model based on module's template variables
-                    variableList = table2struct( module.getTable('DataVariables') );
-                    obj.VariableModel.addDataVariableSet(variableList)
-
                     % A new module goes first in IncludedModules, and the
                     % registry's middle tier follows the same order.
                     moduleRoot = fileparts(module.getFileAdapterFolder());
                     obj.FileAdapterRegistry.addSource(string(module.ID), moduleRoot, ...
                         Position="first");
+
+                    % Update variable model based on module's template variables
+                    variableList = table2struct( module.getTable('DataVariables') );
+                    obj.VariableModel.addDataVariableSet(variableList)
                 end
 
                 % The item tables are collected from the included modules,

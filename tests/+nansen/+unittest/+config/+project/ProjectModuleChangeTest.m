@@ -12,6 +12,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
     %   folder. Their file adapters are defined by fileadapter.json files.
     %   Both modules have an adapter named RegistryTestAdapter, and the
     %   first module has an adapter with the name of a core module adapter.
+    %   A third module has a data variable that the variable model rejects.
     %
     %   Run tests:
     %       runtests('nansen.unittest.config.project.ProjectModuleChangeTest')
@@ -19,6 +20,8 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
     properties (Constant)
         ModuleName = 'nansentest.registrymodule'
         SecondModuleName = 'nansentest.secondmodule'
+        RejectedVariableModuleName = 'nansentest.rejectedvariablemodule'
+        RejectedVariableModuleAdapterName = "RejectedVariableModuleAdapter"
         AdapterName = "RegistryTestAdapter"
         CoreAdapterName = "MatFile"
     end
@@ -29,7 +32,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function useTemporaryProject(testCase)
-        %useTemporaryProject Create a project and two modules it can include
+        %useTemporaryProject Create a project and the modules it can include
             import matlab.unittest.fixtures.PathFixture
             import matlab.unittest.fixtures.TemporaryFolderFixture
 
@@ -41,6 +44,9 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
                 [testCase.AdapterName, testCase.CoreAdapterName])
             testCase.createModule(folderFixture.Folder, testCase.SecondModuleName, ...
                 testCase.AdapterName)
+            moduleFolder = testCase.createModule(folderFixture.Folder, ...
+                testCase.RejectedVariableModuleName, testCase.RejectedVariableModuleAdapterName);
+            testCase.createDataVariable(moduleFolder, "not a valid name")
 
             % Module.fromName finds a module outside the NANSEN module
             % folder through its package folder on the MATLAB path.
@@ -107,6 +113,22 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(testCase.Project.FileAdapterRegistry.get(testCase.AdapterName))
         end
 
+        function testModuleWithRejectedVariableIsInRegistry(testCase)
+        %testModuleWithRejectedVariableIsInRegistry A module that stays included is in the registry
+        %
+        %   The variable model raises an error for the data variable of the
+        %   module, after the module was added to IncludedModules.
+            testCase.verifyError( ...
+                @() testCase.Project.setOptionalModules({testCase.RejectedVariableModuleName}), ...
+                'NANSEN:VariableModel:InvalidVariableName')
+
+            includedModules = testCase.Project.IncludedModules;
+            testCase.assertTrue(ismember(testCase.RejectedVariableModuleName, [includedModules.ID]))
+
+            registry = testCase.Project.FileAdapterRegistry;
+            testCase.verifyNotEmpty(registry.get(testCase.RejectedVariableModuleAdapterName))
+        end
+
         function testModuleAdapterReplacesCoreAdapter(testCase)
         %testModuleAdapterReplacesCoreAdapter A module has priority over the core module
             registry = testCase.Project.FileAdapterRegistry;
@@ -145,7 +167,7 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
 
     methods (Access = private)
 
-        function createModule(testCase, rootFolder, moduleName, adapterNames)
+        function moduleFolder = createModule(testCase, rootFolder, moduleName, adapterNames)
         %createModule Write a module with sidecar file adapters to rootFolder
             packagePath = "+" + replace(moduleName, ".", filesep + "+");
             moduleFolder = fullfile(rootFolder, packagePath);
@@ -166,6 +188,36 @@ classdef ProjectModuleChangeTest < matlab.unittest.TestCase
             for adapterName = adapterNames
                 testCase.createFileAdapter(fullfile(moduleFolder, '+fileadapter'), adapterName);
             end
+        end
+
+        function createDataVariable(~, moduleFolder, variableName)
+        %createDataVariable Write a data variable specification to a module folder
+            variableFolder = fullfile(moduleFolder, 'resources', 'datavariables');
+            mkdir(variableFolder)
+
+            variableSpecification = sprintf([ ...
+                '{\n', ...
+                '    "_type": "Nansen File Variable Specification",\n', ...
+                '    "_version": "1.0.0",\n', ...
+                '    "Properties": {\n', ...
+                '        "VariableName": "%s",\n', ...
+                '        "DataLocation": "TestDataLocation",\n', ...
+                '        "DataLocationUuid": "",\n', ...
+                '        "Subfolder": "",\n', ...
+                '        "FileNameExpression": "",\n', ...
+                '        "FileType": ".mat",\n', ...
+                '        "FileAdapter": "Default",\n', ...
+                '        "DataType": "",\n', ...
+                '        "Alias": "",\n', ...
+                '        "GroupName": "",\n', ...
+                '        "IsCustom": false,\n', ...
+                '        "IsInternal": false,\n', ...
+                '        "IsFavorite": false,\n', ...
+                '        "PathInFile": ""\n', ...
+                '    }\n', ...
+                '}'], variableName);
+            utility.filewrite(char(fullfile(variableFolder, 'TestVariable.json')), ...
+                variableSpecification)
         end
 
         function adapterFolder = createFileAdapter(~, fileAdapterRootFolder, adapterName)
