@@ -293,6 +293,16 @@ classdef NansenUserSession < handle
             obj.RedirectedDirectory = char( ...
                 nansen.internal.user.UserDataRedirect.follow(defaultDirectory) );
 
+            if obj.isUserDataPreferenceBroken()
+                % What this session saved in the named directory would
+                % replace the data kept there once the directory is
+                % available again. The session uses the directory that a
+                % release without the preference uses. It is chosen here,
+                % so that every startup action works on that directory.
+                obj.UserDataDirectoryOverride = obj.resolveUserDataDirectory( ...
+                    "", obj.RedirectedDirectory, defaultDirectory);
+            end
+
             obj.preStartup()
 
             obj.AddonManager = nansen.AddonManager();
@@ -673,15 +683,6 @@ classdef NansenUserSession < handle
 
             [isRedirectBroken, redirectFilePath, namedDirectory] = obj.isUserDataRedirectBroken();
             isPreferenceBroken = obj.isUserDataPreferenceBroken();
-
-            if isPreferenceBroken
-                % What this session saved in the named directory would
-                % replace the data kept there once the directory is
-                % available again. The session uses the directory that a
-                % release without the preference uses.
-                obj.UserDataDirectoryOverride = obj.resolveUserDataDirectory("", ...
-                    obj.RedirectedDirectory, obj.getDefaultUserDataDirectory(obj.CurrentUserName));
-            end
 
             userDataDirectory = obj.getCurrentUserDataDirectory();
 
