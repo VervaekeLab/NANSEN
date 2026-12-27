@@ -263,6 +263,40 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyWarningFree(@() testCase.restartSession())
         end
 
+        function testStartupRepointsOnlyProjectsInMovedFolders(testCase)
+        % The move out of the preference directory takes the "projects"
+        % folder along. A project folder beside it stays where it is, so
+        % its catalog entry must keep naming that place.
+
+            import nansen.config.project.ProjectManager
+            import nansen.internal.user.NansenUserSession
+
+            userName = testCase.createProfile();
+            preferenceDirectory = NansenUserSession.getPrefdir(userName);
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(userName);
+
+            movedName = 'project_in_catalog_folder';
+            keptName = 'project_beside_data_folders';
+            keptPath = fullfile(preferenceDirectory, keptName);
+
+            projectCatalog = struct( ...
+                'Name', {movedName, keptName}, ...
+                'ShortName', {movedName, keptName}, ...
+                'Description', {'', ''}, ...
+                'Path', {fullfile(preferenceDirectory, 'projects', movedName), keptPath});
+            catalogPath = ProjectManager.getCatalogPath(preferenceDirectory);
+            mkdir(fileparts(catalogPath))
+            save(catalogPath, 'projectCatalog')
+
+            output = evalc( ...
+                'userSession = NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false);');
+
+            catalog = userSession.getProjectManager().Catalog;
+            testCase.verifyEqual({catalog.Path}, ...
+                {fullfile(userDataDirectory, 'projects', movedName), keptPath})
+            testCase.verifyTrue(contains(output, "moved out of MATLAB's preference directory"))
+        end
+
         function testRemovedEmptyFolderIsNotReportedAsMoved(testCase)
         % An empty folder left in the preference directory is removed, and
         % nothing was moved out of that directory then
