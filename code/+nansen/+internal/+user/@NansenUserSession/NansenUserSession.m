@@ -303,7 +303,15 @@ classdef NansenUserSession < handle
                     "", obj.RedirectedDirectory, defaultDirectory);
             end
 
-            obj.preStartup()
+            try
+                obj.preStartup()
+            catch ME
+                % The preferences are kept in a store that outlives this
+                % object, with a listener that calls this session. The
+                % next start would get them instead of reading the file.
+                delete(obj.Preferences)
+                rethrow(ME)
+            end
 
             obj.AddonManager = nansen.AddonManager();
 

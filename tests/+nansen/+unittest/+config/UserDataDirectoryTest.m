@@ -546,6 +546,26 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 'NANSEN:UserSession:UserDataLayoutNewer')
         end
 
+        function testFailedStartLeavesNothingForTheNextStart(testCase)
+        % The preferences of a session that failed to start have a
+        % listener that calls that session. A later session must not get
+        % them, or every change of the current project reports an error.
+
+            import nansen.internal.user.UserDataLayout
+
+            projectName = testCase.ProjectManager.CurrentProject;
+            testCase.assumeNotEmpty(projectName)
+
+            testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
+            UserDataLayout.write(testCase.DefaultDirectory, UserDataLayout.CURRENT_VERSION + 1)
+            testCase.verifyError(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNewer')
+
+            UserDataLayout.write(testCase.DefaultDirectory)
+            projectManager = testCase.startSession().getProjectManager();
+
+            testCase.verifyWarningFree(@() reselectProject(projectManager, projectName))
+        end
     end
 
     methods (Access = private)
@@ -672,4 +692,11 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             folderPath = fullfile(temporaryFolder.Folder, folderName);
         end
     end
+end
+
+function reselectProject(projectManager, projectName)
+%reselectProject Deselect the current project, and select it again
+
+    projectManager.changeProject('', "Verbose", false)
+    projectManager.changeProject(projectName, "Verbose", false)
 end
