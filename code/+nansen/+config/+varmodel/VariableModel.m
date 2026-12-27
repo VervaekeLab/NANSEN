@@ -592,14 +592,14 @@ classdef VariableModel < utility.data.StorableCatalog %& utility.data.mixin.Cata
             % An item made before a field was added to the blank item, such
             % as a variable template of a module, gets the field with its
             % blank value, because the catalog requires every field
-            newItem = addMissingFields(newItem);
+            newItem = obj.addMissingFields(newItem);
 
             % So do the items of a model object that was loaded before the
             % field was added: MATLAB gives the object the new class
             % definition when the class file changes while NANSEN is open,
             % and the items must have the fields of the new item
             if ~isempty(obj.Data)
-                obj.Data = addMissingFields(obj.Data);
+                obj.Data = obj.addMissingFields(obj.Data);
             end
             newItem = obj.updateVariableDataType(newItem);
             newItem = insertItem@utility.data.StorableCatalog(obj, newItem);
@@ -628,6 +628,25 @@ classdef VariableModel < utility.data.StorableCatalog %& utility.data.mixin.Cata
     methods (Hidden, Access = {?nansen.config.varmodel.VariableModelApp, ?nansen.app.setup.SetupWizard})
         function setVariableList(obj, S)
             obj.Data = S;
+        end
+    end
+
+    methods (Static, Hidden)
+        function items = addMissingFields(items)
+        %addMissingFields Give items every field of the blank item that they lack
+        %
+        %   For the items of a model, and for a copy of them such as the
+        %   rows of the variable editor, that were made before a field
+        %   was added to the blank item.
+            arguments
+                items struct {mustBeNonempty}
+            end
+
+            blankItem = nansen.config.varmodel.VariableModel.getBlankItem();
+            missingFields = setdiff(fieldnames(blankItem), fieldnames(items));
+            for i = 1:numel(missingFields)
+                [items.(missingFields{i})] = deal(blankItem.(missingFields{i}));
+            end
         end
     end
 
@@ -903,17 +922,4 @@ function label = getVariableLabel(variableList, index)
     end
 
     label = sprintf('%s variable %d', kindName, sum(isSameKind));
-end
-
-function items = addMissingFields(items)
-%addMissingFields Give items every field of the blank item that they lack
-    arguments
-        items struct {mustBeNonempty}
-    end
-
-    blankItem = nansen.config.varmodel.VariableModel.getBlankItem();
-    missingFields = setdiff(fieldnames(blankItem), fieldnames(items));
-    for i = 1:numel(missingFields)
-        [items.(missingFields{i})] = deal(blankItem.(missingFields{i}));
-    end
 end
