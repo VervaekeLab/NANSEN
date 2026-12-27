@@ -477,6 +477,47 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
                 UserDataLayout.CURRENT_VERSION)
         end
 
+        function testNewProfileGetsTheCurrentLayoutVersion(testCase)
+        % A directory that a session creates is in the current layout.
+        % Without a version, the next start would run every migration
+        % step on it.
+
+            import nansen.internal.user.NansenUserSession
+            import nansen.internal.user.UserDataLayout
+
+            newUserName = testCase.createProfile();
+            userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(newUserName);
+            testCase.assertFalse(isfolder(userDataDirectory))
+
+            NansenUserSession.instance(newUserName, "force", true, ConfirmNewUser=false);
+
+            testCase.verifyEqual(UserDataLayout.read(userDataDirectory), ...
+                UserDataLayout.CURRENT_VERSION)
+        end
+
+        function testUnstoredLayoutVersionDoesNotStopTheSession(testCase)
+        % A version file that can not be written is reported, and the session starts
+
+            import nansen.internal.user.UserDataLayout
+
+            temporaryFilePath = UserDataLayout.getFilePath(testCase.DefaultDirectory) ...
+                + UserDataLayout.TEMPORARY_FILE_SUFFIX;
+
+            % Teardown runs in reverse order: remove the folder, and start
+            % the session again so that it stores the version for the
+            % tests that follow
+            testCase.addTeardown(@() testCase.restartSession())
+            testCase.addTeardown(@() rmdir(temporaryFilePath))
+
+            % A folder in the place of the temporary file makes the write fail
+            UserDataLayout.remove(testCase.DefaultDirectory)
+            mkdir(temporaryFilePath)
+
+            testCase.verifyWarning(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNotStored')
+            testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), 0)
+        end
+
         function testLayoutVersionFollowsTheData(testCase)
         % The directory that no longer holds the data must not claim to be set up
 
@@ -488,8 +529,59 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfile(UserDataLayout.getFilePath(testCase.DefaultDirectory)))
         end
 
+        function testMovedDataKeepsItsLayoutVersion(testCase)
+        % The version tells which migration steps the data has had, so it
+        % comes from the directory that held the data, and not from the
+        % code that moves it
+
+            import nansen.internal.user.UserDataLayout
+
+            laterVersion = UserDataLayout.CURRENT_VERSION + 1;
+
+            % Teardown runs in reverse order: the data is moved back first
+            testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
+            UserDataLayout.write(testCase.DefaultDirectory, laterVersion)
+
+            newDirectory = testCase.moveUserDataDirectory('laterlayout');
+
+            testCase.verifyEqual(UserDataLayout.read(newDirectory), laterVersion)
+        end
+
         function testSessionOnCurrentCodeDoesNotAskForARestart(testCase)
             testCase.verifyWarningFree(@() testCase.UserSession.getCurrentUserDataDirectory())
+        end
+
+        function testNewerLayoutStopsTheSession(testCase)
+        % Checking out older code must not let it write to newer data
+
+            import nansen.internal.user.UserDataLayout
+
+            testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
+            UserDataLayout.write(testCase.DefaultDirectory, UserDataLayout.CURRENT_VERSION + 1)
+
+            testCase.verifyError(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNewer')
+        end
+
+        function testFailedStartLeavesNothingForTheNextStart(testCase)
+        % The preferences of a session that failed to start have a
+        % listener that calls that session. A later session must not get
+        % them, or every change of the current project reports an error.
+
+            import nansen.internal.user.UserDataLayout
+
+            projectName = testCase.ProjectManager.CurrentProject;
+            testCase.assumeNotEmpty(projectName)
+
+            testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
+            UserDataLayout.write(testCase.DefaultDirectory, UserDataLayout.CURRENT_VERSION + 1)
+            testCase.verifyError(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNewer')
+
+            UserDataLayout.write(testCase.DefaultDirectory)
+            projectManager = testCase.startSession().getProjectManager();
+
+            testCase.verifyWarningFree(@() reselectProject(projectManager, projectName))
         end
     end
 
@@ -617,4 +709,11 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             folderPath = fullfile(temporaryFolder.Folder, folderName);
         end
     end
+end
+
+function reselectProject(projectManager, projectName)
+%reselectProject Deselect the current project, and select it again
+
+    projectManager.changeProject('', "Verbose", false)
+    projectManager.changeProject(projectName, "Verbose", false)
 end

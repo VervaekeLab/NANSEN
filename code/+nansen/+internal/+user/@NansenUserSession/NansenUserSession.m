@@ -203,6 +203,8 @@ classdef NansenUserSession < handle
                 newDirectory (1,1) string
             end
 
+            import nansen.internal.user.UserDataLayout
+
             newDirectory = obj.validateUserDataDirectory(newDirectory);
             oldDirectory = obj.getCurrentUserDataDirectory();
 
@@ -232,6 +234,11 @@ classdef NansenUserSession < handle
             end
             obj.ProjectManager.reset()
 
+            % The version tells which migration steps the data has had, so
+            % it is the one of the directory that holds the data, and not
+            % the one of the code that moves it
+            layoutVersion = max(UserDataLayout.read(oldDirectory), UserDataLayout.FIRST_VERSION);
+
             isNewFolder = ~isfolder(newDirectory);
             if isNewFolder; mkdir(newDirectory); end
 
@@ -248,8 +255,8 @@ classdef NansenUserSession < handle
             obj.Preferences.UserDataDirectory = obj.toPreferenceValue(newDirectory);
             obj.UserDataDirectoryOverride = '';
             obj.updateUserDataRedirect(newDirectory)
-            obj.storeUserDataLayoutVersion(newDirectory)
-            nansen.internal.user.UserDataLayout.remove(oldDirectory)
+            obj.storeUserDataLayoutVersion(newDirectory, layoutVersion)
+            UserDataLayout.remove(oldDirectory)
             obj.ProjectManager.relocate(oldDirectory, newDirectory, obj.USER_DATA_FOLDER_NAMES)
 
             % The old directory is the user's own when it was a chosen
@@ -303,7 +310,15 @@ classdef NansenUserSession < handle
                     "", obj.RedirectedDirectory, defaultDirectory);
             end
 
-            obj.preStartup()
+            try
+                obj.preStartup()
+            catch ME
+                % The preferences are kept in a store that outlives this
+                % object, with a listener that calls this session. The
+                % next start would get them instead of reading the file.
+                delete(obj.Preferences)
+                rethrow(ME)
+            end
 
             obj.AddonManager = nansen.AddonManager();
 
@@ -434,20 +449,62 @@ classdef NansenUserSession < handle
                 || isfile(nansen.config.project.ProjectManager.getCatalogPath(userDataDirectory));
         end
 
-        function storeUserDataLayoutVersion(~, userDataDirectory)
+        function applyUserDataMigrationSteps(obj, userDataDirectory)
+        %applyUserDataMigrationSteps Bring a user data directory to the current layout
+        %
+        %   A directory that exists without a version file holds the first
+        %   layout, because the move out of the preference directory
+        %   produces it. An error from a step stops the session, since this
+        %   code can not work with a directory in an older layout.
+        %
+        %   A directory that does not exist is created and given the
+        %   current version, because everything this session saves there
+        %   is in the current layout. Without the version, the next start
+        %   would take the directory for one in the first layout.
+        %
+        %   See also nansen.internal.migration.applyMigrationSteps
+
+            import nansen.internal.user.UserDataLayout
+
+            if isfolder(userDataDirectory)
+                storedVersion = max(UserDataLayout.read(userDataDirectory), UserDataLayout.FIRST_VERSION);
+
+                nansen.internal.migration.applyMigrationSteps(storedVersion, ...
+                    UserDataLayout.getMigrationSteps(userDataDirectory), ...
+                    @(layoutVersion) obj.storeUserDataLayoutVersion(userDataDirectory, layoutVersion))
+            else
+                % With outputs, mkdir reports a failure instead of throwing.
+                % The directory is then created by the first save.
+                [~, ~] = mkdir(userDataDirectory);
+            end
+
+            obj.storeUserDataLayoutVersion(userDataDirectory)
+        end
+
+        function storeUserDataLayoutVersion(obj, userDataDirectory, layoutVersion)
         %storeUserDataLayoutVersion Record the layout of a user data directory
         %
-        %   A directory that nothing has created yet is not created for
-        %   this, and a version written by newer code is left alone. A
-        %   failure is reported, so that it does not stop the session.
+        %   storeUserDataLayoutVersion(obj, userDataDirectory) records the
+        %   current version, and storeUserDataLayoutVersion(obj, ...
+        %   userDataDirectory, layoutVersion) records layoutVersion.
+        %
+        %   A directory that does not exist is not created for this, and a
+        %   later version that the directory holds is left alone. A failure
+        %   is reported, so that it does not stop the session.
+
+            arguments
+                obj (1,1) nansen.internal.user.NansenUserSession %#ok<INUSA>
+                userDataDirectory (1,1) string
+                layoutVersion (1,1) double = nansen.internal.user.UserDataLayout.CURRENT_VERSION
+            end
 
             import nansen.internal.user.UserDataLayout
 
             if ~isfolder(userDataDirectory); return; end
-            if UserDataLayout.read(userDataDirectory) >= UserDataLayout.CURRENT_VERSION; return; end
+            if UserDataLayout.read(userDataDirectory) >= layoutVersion; return; end
 
             try
-                UserDataLayout.write(userDataDirectory)
+                UserDataLayout.write(userDataDirectory, layoutVersion)
             catch ME
                 warning('NANSEN:UserSession:UserDataLayoutNotStored', ...
                     'NANSEN could not store its data layout version in "%s".\nReason: %s', ...
@@ -656,6 +713,8 @@ classdef NansenUserSession < handle
         % are made to the code which influence user data, and these actions
         % update userdata if necessary.
 
+            nansen.internal.user.UserDataLayout.assertSupported(obj.getCurrentUserDataDirectory())
+
             % Move _userdata folder from the nansen repository folder to
             % MATLAB's pref dir in order to avoid having preferences saved
             % in the reposiory folder.
@@ -734,9 +793,9 @@ classdef NansenUserSession < handle
                     ME.message)
             end
 
-            % Not stored when the data did not reach this directory
+            % Not done when the data did not reach this directory
             if isDirectoryAvailable && isempty(obj.UserDataDirectoryOverride)
-                obj.storeUserDataLayoutVersion(userDataDirectory)
+                obj.applyUserDataMigrationSteps(userDataDirectory)
             end
         end
 
@@ -755,7 +814,14 @@ classdef NansenUserSession < handle
         %   Those folders are renamed instead, and the data in the
         %   preference directory takes their place.
         %
+        %   The folders in the preference directory hold the first layout.
+        %   This release can be the last to start after another one has
+        %   taken the directory to a later layout, and they are then all
+        %   renamed, because moving them in would mix two layouts.
+        %
         %   See also nansen.internal.user.migrateUserDataFolders
+
+            import nansen.internal.user.UserDataLayout
 
             legacyFolders = fullfile(preferenceDirectory, obj.USER_DATA_FOLDER_NAMES);
             if ~any( isfolder(legacyFolders) ); return; end
@@ -763,7 +829,8 @@ classdef NansenUserSession < handle
             try
                 result = nansen.internal.user.migrateUserDataFolders( ...
                     preferenceDirectory, userDataDirectory, obj.USER_DATA_FOLDER_NAMES, ...
-                    IsTargetInitialized=obj.isUserDataDirectoryInitialized(userDataDirectory));
+                    IsTargetInitialized=obj.isUserDataDirectoryInitialized(userDataDirectory), ...
+                    CanReceiveFolders=UserDataLayout.read(userDataDirectory) <= UserDataLayout.FIRST_VERSION);
             catch ME
                 % Use the old location for this session only. The preference
                 % stays unset, so the move is attempted again next startup.
