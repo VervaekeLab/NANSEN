@@ -486,23 +486,37 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
             import nansen.internal.user.NansenUserSession
             import nansen.internal.user.UserDataLayout
 
-            testUserName = testCase.UserSession.CurrentUserName;
-            newUserName = "test_" + string(nansen.util.getuuid());
+            newUserName = testCase.createProfile();
             userDataDirectory = NansenUserSession.getDefaultUserDataDirectory(newUserName);
-
-            % Teardown runs in reverse order: remove the new profile, then
-            % start the session of the test profile for the tests that follow
-            testCase.addTeardown( ...
-                @() NansenUserSession.instance(testUserName, "force", true, ConfirmNewUser=false))
-            testCase.addTeardown(@() testCase.deleteProfile(newUserName))
-
-            NansenUserSession.instance(testUserName, "reset");
             testCase.assertFalse(isfolder(userDataDirectory))
 
             NansenUserSession.instance(newUserName, "force", true, ConfirmNewUser=false);
 
             testCase.verifyEqual(UserDataLayout.read(userDataDirectory), ...
                 UserDataLayout.CURRENT_VERSION)
+        end
+
+        function testUnstoredLayoutVersionDoesNotStopTheSession(testCase)
+        % A version file that can not be written is reported, and the session starts
+
+            import nansen.internal.user.UserDataLayout
+
+            temporaryFilePath = UserDataLayout.getFilePath(testCase.DefaultDirectory) ...
+                + UserDataLayout.TEMPORARY_FILE_SUFFIX;
+
+            % Teardown runs in reverse order: remove the folder, and start
+            % the session again so that it stores the version for the
+            % tests that follow
+            testCase.addTeardown(@() testCase.restartSession())
+            testCase.addTeardown(@() rmdir(temporaryFilePath))
+
+            % A folder in the place of the temporary file makes the write fail
+            UserDataLayout.remove(testCase.DefaultDirectory)
+            mkdir(temporaryFilePath)
+
+            testCase.verifyWarning(@() testCase.restartSession(), ...
+                'NANSEN:UserSession:UserDataLayoutNotStored')
+            testCase.verifyEqual(UserDataLayout.read(testCase.DefaultDirectory), 0)
         end
 
         function testLayoutVersionFollowsTheData(testCase)
@@ -523,24 +537,15 @@ classdef UserDataDirectoryTest < matlab.unittest.TestCase
         function testNewerLayoutStopsTheSession(testCase)
         % Checking out older code must not let it write to newer data
 
-            import nansen.internal.user.NansenUserSession
             import nansen.internal.user.UserDataLayout
 
-            userName = testCase.UserSession.CurrentUserName;
-
-            % Teardown runs in reverse order. Later tests need the session
-            % of the test profile, or instance() would open the real one.
-            testCase.addTeardown( ...
-                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false))
             testCase.addTeardown(@() UserDataLayout.write(testCase.DefaultDirectory))
-
             UserDataLayout.write(testCase.DefaultDirectory, UserDataLayout.CURRENT_VERSION + 1)
-            NansenUserSession.instance(userName, "reset");
 
-            testCase.verifyError( ...
-                @() NansenUserSession.instance(userName, "force", true, ConfirmNewUser=false), ...
+            testCase.verifyError(@() testCase.restartSession(), ...
                 'NANSEN:UserSession:UserDataLayoutNewer')
         end
+
     end
 
     methods (Access = private)
