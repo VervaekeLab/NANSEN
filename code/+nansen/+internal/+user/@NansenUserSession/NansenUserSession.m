@@ -59,8 +59,9 @@ classdef NansenUserSession < handle
         SkipProjectCheck = false
 
         % UserDataDirectoryOverride - Directory used for this session only,
-        % set when the data could not be moved to where the preference
-        % points. Empty when the preference is authoritative.
+        % set when the data could not be moved out of the preference
+        % directory, or when the UserDataDirectory preference names a
+        % directory that holds no user data
         UserDataDirectoryOverride char = ''
 
         % RedirectedDirectory - Directory that the redirect file in the
@@ -130,6 +131,14 @@ classdef NansenUserSession < handle
         function folderPath = getCurrentUserDataDirectory(obj)
         %getCurrentUserDataDirectory Directory holding this user's NANSEN data
         %
+        %   This is the directory that getUserDataDirectory describes, with
+        %   two exceptions that last for this session. If the data could
+        %   not be moved out of the preference directory, it is the
+        %   preference directory. If the UserDataDirectory preference
+        %   names a directory without NANSEN user data, for example on a
+        %   drive that is not connected, the preference is not used, so
+        %   that nothing is saved where the data belongs.
+        %
         %   See also nansen.internal.user.NansenUserSession.getUserDataDirectory
 
             obj.warnIfUpdatedWhileRunning()
@@ -164,6 +173,12 @@ classdef NansenUserSession < handle
         %   setUserDataDirectory(obj, "") moves the data back to the default
         %   location, <userpath>/Nansen/profiles/<profile>.
         %
+        %   A session whose UserDataDirectory preference names a directory
+        %   without NANSEN user data uses another directory, see
+        %   getCurrentUserDataDirectory. Naming that directory as
+        %   newDirectory moves nothing and saves it as the location for
+        %   later sessions.
+        %
         %   The move is refused when newDirectory is inside the current
         %   directory or contains it, and when newDirectory already
         %   contains one of the folders named above. If a folder fails to
@@ -188,10 +203,21 @@ classdef NansenUserSession < handle
                 newDirectory (1,1) string
             end
 
+            import nansen.internal.user.UserDataLayout
+
             newDirectory = obj.validateUserDataDirectory(newDirectory);
             oldDirectory = obj.getCurrentUserDataDirectory();
 
-            if nansen.util.path.isSamePath(newDirectory, oldDirectory); return; end
+            if nansen.util.path.isSamePath(newDirectory, oldDirectory)
+                if obj.isUserDataPreferenceBroken()
+                    % The session uses this directory in place of the one
+                    % that the preference names, so the data is here already
+                    obj.Preferences.UserDataDirectory = obj.toPreferenceValue(newDirectory);
+                    obj.UserDataDirectoryOverride = '';
+                    obj.updateUserDataRedirect(newDirectory)
+                end
+                return
+            end
 
             nansen.internal.user.validateUserDataTarget( ...
                 newDirectory, oldDirectory, obj.USER_DATA_FOLDER_NAMES)
@@ -207,6 +233,11 @@ classdef NansenUserSession < handle
                     @() obj.ProjectManager.changeProject(currentProjectName, "Verbose", false) );
             end
             obj.ProjectManager.reset()
+
+            % The version tells which migration steps the data has had, so
+            % it is the one of the directory that holds the data, and not
+            % the one of the code that moves it
+            layoutVersion = max(UserDataLayout.read(oldDirectory), UserDataLayout.FIRST_VERSION);
 
             isNewFolder = ~isfolder(newDirectory);
             if isNewFolder; mkdir(newDirectory); end
@@ -224,8 +255,8 @@ classdef NansenUserSession < handle
             obj.Preferences.UserDataDirectory = obj.toPreferenceValue(newDirectory);
             obj.UserDataDirectoryOverride = '';
             obj.updateUserDataRedirect(newDirectory)
-            obj.storeUserDataLayoutVersion(newDirectory)
-            nansen.internal.user.UserDataLayout.remove(oldDirectory)
+            obj.storeUserDataLayoutVersion(newDirectory, layoutVersion)
+            UserDataLayout.remove(oldDirectory)
             obj.ProjectManager.relocate(oldDirectory, newDirectory, obj.USER_DATA_FOLDER_NAMES)
 
             % The old directory is the user's own when it was a chosen
@@ -269,7 +300,25 @@ classdef NansenUserSession < handle
             obj.RedirectedDirectory = char( ...
                 nansen.internal.user.UserDataRedirect.follow(defaultDirectory) );
 
-            obj.preStartup()
+            if obj.isUserDataPreferenceBroken()
+                % What this session saved in the named directory would
+                % replace the data kept there once the directory is
+                % available again. The session uses the directory that a
+                % release without the preference uses. It is chosen here,
+                % so that every startup action works on that directory.
+                obj.UserDataDirectoryOverride = obj.resolveUserDataDirectory( ...
+                    "", obj.RedirectedDirectory, defaultDirectory);
+            end
+
+            try
+                obj.preStartup()
+            catch ME
+                % The preferences are kept in a store that outlives this
+                % object, with a listener that calls this session. The
+                % next start would get them instead of reading the file.
+                delete(obj.Preferences)
+                rethrow(ME)
+            end
 
             obj.AddonManager = nansen.AddonManager();
 
@@ -367,9 +416,10 @@ classdef NansenUserSession < handle
         function warnIfUpdatedWhileRunning(obj)
         %warnIfUpdatedWhileRunning Tell the user once to restart after an update
         %
-        %   MATLAB applies a pulled change to the running session at once,
-        %   so the session then looks for its data where the new code
-        %   expects it, while the startup that moves the data has not run.
+        %   MATLAB applies a pulled change to the running session when the
+        %   next command is run at the command prompt. The session then
+        %   looks for its data where the new code expects it, while the
+        %   startup that moves the data has not run.
 
             import nansen.internal.user.UserDataLayout
 
@@ -577,16 +627,18 @@ classdef NansenUserSession < handle
         end
 
         function tf = isUserDataPreferenceBroken(obj)
-        %isUserDataPreferenceBroken Check for a preference that names no existing folder
+        %isUserDataPreferenceBroken Check for a preference that names no user data directory
         %
         %   True when the UserDataDirectory preference of this release
-        %   names a directory that is not an existing folder, for example
-        %   on a drive that is not connected, or one that another MATLAB
-        %   release has moved the data out of.
+        %   names a directory that no session has set up: one that is not
+        %   an existing folder, for example on a drive that is not
+        %   connected, or one that another MATLAB release has moved the
+        %   data out of.
 
             preferenceValue = obj.Preferences.UserDataDirectory;
 
-            tf = strlength(preferenceValue) > 0 && ~isfolder(preferenceValue);
+            tf = strlength(preferenceValue) > 0 ...
+                && ~obj.isUserDataDirectoryInitialized(preferenceValue);
         end
     end
 
@@ -712,10 +764,11 @@ classdef NansenUserSession < handle
         %   directory.
 
             preferenceDirectory = obj.getPrefdir(obj.CurrentUserName);
-            userDataDirectory = obj.getCurrentUserDataDirectory();
 
             [isRedirectBroken, redirectFilePath, namedDirectory] = obj.isUserDataRedirectBroken();
             isPreferenceBroken = obj.isUserDataPreferenceBroken();
+
+            userDataDirectory = obj.getCurrentUserDataDirectory();
 
             % The data did not reach a directory that is not available
             isDirectoryAvailable = ~isRedirectBroken && ~isPreferenceBroken;
@@ -738,7 +791,7 @@ classdef NansenUserSession < handle
                      'that is not an existing folder. NANSEN uses "%s" for this ' ...
                      'session, and moves nothing out of MATLAB''s preference ' ...
                      'directory. Make the folder available, for example by ' ...
-                     'connecting the drive that holds it, and start NANSEN again.'], ...
+                     'connecting the drive that holds it, and run nansen.restart.'], ...
                     redirectFilePath, namedDirectory, userDataDirectory)
 
             elseif isPreferenceBroken
@@ -746,12 +799,13 @@ classdef NansenUserSession < handle
                 % with the data in the named directory
                 warning('NANSEN:UserSession:UserDataDirectoryUnavailable', ...
                     ['The UserDataDirectory preference names "%s" as the NANSEN ' ...
-                     'user data directory, but that is not an existing folder. ' ...
-                     'NANSEN starts without the project catalog and the settings ' ...
-                     'kept there, and moves nothing out of MATLAB''s preference ' ...
+                     'user data directory, but that folder is missing or holds no ' ...
+                     'NANSEN user data. NANSEN uses "%s" for this session, without ' ...
+                     'the project catalog and the settings kept in the named ' ...
+                     'folder, and moves nothing out of MATLAB''s preference ' ...
                      'directory. Make the folder available, for example by ' ...
-                     'connecting the drive that holds it, and start NANSEN again.'], ...
-                    userDataDirectory)
+                     'connecting the drive that holds it, and run nansen.restart.'], ...
+                    obj.Preferences.UserDataDirectory, userDataDirectory)
 
             elseif ~nansen.util.path.isSamePath(preferenceDirectory, userDataDirectory)
                 % The user can have chosen the preference directory as the
