@@ -28,7 +28,8 @@ classdef Project < nansen.module.Module
     end
 
     properties (SetAccess = private)
-        FolderPath char             % Path to the project folder
+        FolderPath char                                     % Path to the project folder
+        FileAdapterRegistry nansen.plugin.fileadapter.Registry  % Registry for FileAdapter plugins
     end
 
     properties (SetAccess = private, Hidden)
@@ -89,6 +90,7 @@ classdef Project < nansen.module.Module
 
             obj.FolderPath = projectFolder;
             obj.initializeModules()
+            obj.initializeFileAdapterRegistry()
         end
     end
 
@@ -662,12 +664,16 @@ classdef Project < nansen.module.Module
                 newModuleIDs = unique(newModuleIDs, 'stable'); % Just in case...
 
                 addedModuleID = setdiff(newModuleIDs, currentModuleIDs, 'stable');
-                [~, removeIdx] = setdiff(currentModuleIDs, newModuleIDs);
+
+                % With 'stable', removeIdx is in ascending order. Removing
+                % from the end keeps the remaining indices valid.
+                [~, removeIdx] = setdiff(currentModuleIDs, newModuleIDs, 'stable');
 
                 % Remove any modules that were included but not any more
                 for i = numel(removeIdx):-1:1
-                    % removedModule = obj.IncludedModules(removeIdx(i));
+                    removedId = string(currentModules(removeIdx(i)).ID);
                     obj.IncludedModules(removeIdx(i)) = [];
+                    obj.FileAdapterRegistry.removeSource(removedId);
 
                     % Remove variables (Not needed?):
                     %variableList = removedModule.DataVariables;
@@ -679,6 +685,12 @@ classdef Project < nansen.module.Module
                     module = nansen.module.Module.fromName(addedModuleID{i});
                     obj.IncludedModules = [module, obj.IncludedModules];
 
+                    % A new module goes first in IncludedModules, and the
+                    % registry's middle tier follows the same order.
+                    moduleRoot = fileparts(module.getFileAdapterFolder());
+                    obj.FileAdapterRegistry.addSource(string(module.ID), moduleRoot, ...
+                        Position="first");
+
                     % Update variable model based on module's template variables
                     variableList = table2struct( module.getTable('DataVariables') );
                     obj.VariableModel.addDataVariableSet(variableList)
@@ -688,6 +700,41 @@ classdef Project < nansen.module.Module
                 % so tables cached before this change no longer match them.
                 obj.invalidateItemTableCache()
             end
+        end
+
+        function initializeFileAdapterRegistry(obj)
+        %initializeFileAdapterRegistry Create the FileAdapter registry and add its sources.
+        %
+        %   Pinned source ordering (highest to lowest priority):
+        %     top    - project's own +fileadapter/ folder
+        %     middle - included optional modules (in IncludedModules order)
+        %     bottom - core module
+        %
+        %   The registry scans the sources on the first lookup. A project is
+        %   constructed before its folder is added to the MATLAB path, and a
+        %   class-based adapter is found only when it is on the path.
+
+            obj.FileAdapterRegistry = nansen.plugin.fileadapter.Registry();
+
+            coreModuleName = string(obj.RequiredModuleName);
+            coreRoot = fullfile(nansen.common.constant.ModuleRootDirectory, ...
+                utility.path.packagename2pathstr(coreModuleName));
+            obj.FileAdapterRegistry.pinBottom(coreModuleName, coreRoot);
+
+            % Middle: included modules (excluding the required/core module which
+            % is already pinned at the bottom).
+            for i = 1:numel(obj.IncludedModules)
+                module = obj.IncludedModules(i);
+                moduleId = string(module.ID);
+                if moduleId == coreModuleName
+                    continue
+                end
+                moduleRoot = fileparts(module.getFileAdapterFolder());
+                obj.FileAdapterRegistry.addSource(moduleId, moduleRoot);
+            end
+
+            projectModuleRoot = obj.getModuleFolder();
+            obj.FileAdapterRegistry.pinTop(string(obj.ID), projectModuleRoot);
         end
 
         function initializeVariableModel(obj)
