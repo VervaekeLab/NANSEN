@@ -225,6 +225,19 @@ classdef CreateProjectTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
         end
 
+        function testProjectWithoutFolderDoesNotBecomeCurrent(testCase)
+        % A project folder can be on a drive that is not connected
+
+            testCase.createProject('alpha');
+            projectRootDir = fullfile(testCase.RootFolder, 'beta');
+            testCase.ProjectManager.createProject('beta', 'A project', char(projectRootDir), false)
+
+            rmdir(projectRootDir, 's')
+
+            testCase.verifyError(@() testCase.ProjectManager.changeProject('beta'), ?MException)
+            testCase.verifyEqual(testCase.ProjectManager.CurrentProject, 'alpha')
+        end
+
         function testCreationSucceedsWhenCurrentProjectCanNotBeReopened(testCase)
         % The current project is deselected while the new one is built.
         % Its folder can be gone when it is to be selected again, and the
