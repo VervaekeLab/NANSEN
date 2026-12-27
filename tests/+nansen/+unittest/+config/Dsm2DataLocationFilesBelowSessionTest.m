@@ -93,6 +93,30 @@ classdef Dsm2DataLocationFilesBelowSessionTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(isRow & contains(report.Reason, "Not applied")))
         end
 
+        function testNameTemplateOfLevelBelowSessionIsReported(testCase)
+            % A level of files can give its names by a template instead
+            % of a matchPattern
+            model = testCase.Model;
+            runLevel = rmfield(model.dataLocations.filesystemSource.entityLayout{4}, 'matchPattern');
+            runLevel.pathComponentTemplate = 'run_{run_number}.nii.gz';
+            model.dataLocations.filesystemSource.entityLayout{4} = runLevel;
+
+            [~, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            isRow = report.Element == "dataLocations[fmri].entityLayout[run-files].pathComponentTemplate";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "Not applied")))
+        end
+
+        function testExcludePatternsOfLevelBelowSessionAreReported(testCase)
+            model = testCase.Model;
+            model.dataLocations.filesystemSource.entityLayout{4}.excludePatterns = {'^mean'};
+
+            [~, ~, report] = nansen.config.dloc.dsm2DataLocationModel(model);
+
+            isRow = report.Element == "dataLocations[fmri].entityLayout[run-files].excludePatterns";
+            testCase.verifyTrue(any(isRow & contains(report.Reason, "Not applied")))
+        end
+
         function testLevelOfFilesWithoutFilePatternsIsNotReported(testCase)
             % Without file patterns the level gives no variable, so there
             % is no variable to find several files for.
