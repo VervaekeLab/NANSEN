@@ -245,8 +245,8 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
                     end
                 catch exception
                     warning('NANSEN:MetaTable:CsvCopyFailed', ...
-                        'The table was saved, but its CSV copy could not be written: %s', ...
-                        exception.message)
+                        'The table was saved, but no CSV copy was written to "%s": %s', ...
+                        obj.csvCopyFilePath(), exception.message)
                 end
             end
 
@@ -277,8 +277,7 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
         %   takes its rows from a master table is brought up to date when
         %   it is loaded, and its copy only when it is saved.
 
-            [folderPath, fileName] = fileparts(obj.filepath);
-            csvFilePath = fullfile(folderPath, fileName + ".csv");
+            csvFilePath = obj.csvCopyFilePath();
             writetable(tableForCsv(obj.entries), csvFilePath)
 
             if ~nargout; clear csvFilePath; end
@@ -1232,9 +1231,24 @@ classdef MetaTable < handle & nansen.metadata.mixin.VersionedFile
                 return
             end
 
-            preferences = project.Preferences;
+            try
+                preferences = project.Preferences;
+            catch cause
+                % The cause can be a message from jsondecode, which names no file
+                configFilePath = fullfile(project.FolderPath, project.PROJECT_CONFIG_FILENAME);
+                exception = MException('NANSEN:MetaTable:ProjectPreferencesNotRead', ...
+                    'The preferences of the project could not be read from "%s": %s', ...
+                    configFilePath, cause.message);
+                throw(addCause(exception, cause))
+            end
             tf = isfield(preferences, 'WriteMetaTableCsvCopies') ...
                 && preferences.WriteMetaTableCsvCopies;
+        end
+
+        function csvFilePath = csvCopyFilePath(obj)
+        %csvCopyFilePath Path of the table's CSV copy, next to its .mat file
+            [folderPath, fileName] = fileparts(obj.filepath);
+            csvFilePath = fullfile(folderPath, fileName + ".csv");
         end
     end
 

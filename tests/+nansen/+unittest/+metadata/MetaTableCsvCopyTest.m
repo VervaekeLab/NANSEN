@@ -142,6 +142,7 @@ classdef MetaTableCsvCopyTest < matlab.unittest.TestCase
                 'NANSEN:MetaTable:CsvCopyFailed');
 
             testCase.verifyTrue(wasSaved)
+            testCase.verifySubstring(lastwarn(), testCase.CsvFilePath)
         end
 
         function testUnreadableProjectFileWarnsAfterSave(testCase)
@@ -158,6 +159,8 @@ classdef MetaTableCsvCopyTest < matlab.unittest.TestCase
                 'NANSEN:MetaTable:CsvCopyFailed');
 
             testCase.verifyTrue(wasSaved)
+            testCase.verifySubstring(lastwarn(), testCase.CsvFilePath)
+            testCase.verifySubstring(lastwarn(), configPath)
         end
 
         function testProjectFolderWithTrailingSeparatorGetsCopy(testCase)
