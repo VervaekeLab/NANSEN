@@ -51,8 +51,8 @@ classdef Registry < nansen.plugin.base.Registry
         % source. The keys are the FunctionName of the adapters.
         RelativeFilePaths (1,1) dictionary = dictionary(string.empty, string.empty)
 
-        % LastFileCheckTime - Time (from tic) of the last scan or the last
-        % check for changed adapter files, whichever is latest.
+        % LastFileCheckTime - Time (from tic) when the adapter files were
+        % last listed, by a scan or by a check for changed files.
         LastFileCheckTime (1,1) uint64 = 0
     end
 
@@ -98,7 +98,6 @@ classdef Registry < nansen.plugin.base.Registry
         %   See also nansen.plugin.base.Registry/reconcile
             obj.ScannedSources = struct('path', {}, 'files', {});
             obj.RelativeFilePaths = dictionary(string.empty, string.empty);
-            obj.LastFileCheckTime = tic();
             reconcile@nansen.plugin.base.Registry(obj)
         end
     end
@@ -124,6 +123,7 @@ classdef Registry < nansen.plugin.base.Registry
 
             fileList = obj.listAdapterFiles(sourcePath);
             obj.ScannedSources(end+1) = struct('path', sourcePath, 'files', fileList);
+            obj.LastFileCheckTime = tic();
 
             % The table is built for one file at a time, because it has no
             % row for a file that is not an adapter, and each adapter is
@@ -171,16 +171,20 @@ classdef Registry < nansen.plugin.base.Registry
             if obj.IsStale || toc(obj.LastFileCheckTime) <= obj.FileCheckInterval
                 return
             end
-            obj.LastFileCheckTime = tic();
 
             for i = 1:numel(obj.ScannedSources)
                 scannedFiles = obj.ScannedSources(i).files;
                 currentFiles = obj.listAdapterFiles(obj.ScannedSources(i).path);
                 if nansen.module.Module.isFileListModified(scannedFiles, currentFiles)
                     obj.markStale()
-                    return
+                    break
                 end
             end
+
+            % The interval is counted from the end of the listing, so that
+            % a listing that takes longer than the interval is not repeated
+            % by every lookup.
+            obj.LastFileCheckTime = tic();
         end
 
         function entries = sortForListing(obj, entries)
