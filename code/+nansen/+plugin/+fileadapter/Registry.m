@@ -151,10 +151,6 @@ classdef Registry < nansen.plugin.base.Registry
         %   fileList is a struct array as returned by dir. It is empty if
         %   the source has no +fileadapter/ subfolder.
             fileadapterRoot = fullfile(sourcePath, '+fileadapter');
-            if ~isfolder(fileadapterRoot)
-                fileList = [];
-                return
-            end
 
             mFiles    = nansen.module.Module.listMFiles( ...
                 fileadapterRoot, ["read.m", "write.m", "view.m"]);
