@@ -14,9 +14,11 @@ function fileAdapterList = listFileAdapters(fileExtension, options)
 %       DataType            (char)    : Data type returned on load
 %       IsDynamic           (logical) : true for sidecar-based adapters
 %
-%   Adapters defined by a fileadapter.json file are listed first, then
-%   class-based adapters, each sorted by name. Callers use the first
-%   adapter listed for a file extension as the default for that extension.
+%   The adapters are sorted by the path of their file relative to the
+%   +fileadapter folder: adapters defined by a fileadapter.json file
+%   first, then classes in a class folder (@Name), then classes in a
+%   file, each sorted by name. Callers use the first adapter listed for a
+%   file extension as the default for that extension.
 %
 %   When no adapter matches, fileAdapterList has one element whose
 %   FileAdapterName is 'N/A'. Without a project, fileAdapterList is empty.

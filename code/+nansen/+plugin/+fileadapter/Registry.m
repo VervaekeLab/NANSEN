@@ -12,11 +12,15 @@ classdef Registry < nansen.plugin.base.Registry
 %
 %   Callers use the first adapter listed for a file extension as the
 %   default adapter for that extension. list therefore returns the
-%   adapters in an order that does not depend on their source:
-%   sidecar-based adapters first, then class-based adapters, each sorted
-%   by FileAdapterName. The source order (see nansen.plugin.base.Registry)
-%   only decides which adapter is kept when two sources have an adapter
-%   with the same name.
+%   adapters in an order that does not depend on their source: sorted by
+%   the path of the adapter's file relative to the +fileadapter/ folder,
+%   in character code order. For adapters directly in +fileadapter/ this
+%   gives three groups, each sorted by name:
+%       1. sidecar-based adapters   (+Name/fileadapter.json)
+%       2. classes in a class folder (@Name/Name.m)
+%       3. classes in a file         (Name.m)
+%   The source order (see nansen.plugin.base.Registry) only decides which
+%   adapter is kept when two sources have an adapter with the same name.
 %
 %   list and get look for changed adapter files at most once per second:
 %   they list the files of each source again, and scan the sources when a
@@ -42,6 +46,11 @@ classdef Registry < nansen.plugin.base.Registry
         % adapter files that were found in it (as returned by dir).
         ScannedSources (1,:) struct = struct('path', {}, 'files', {})
 
+        % RelativeFilePaths - For each adapter found in the last scan, the
+        % path of its file relative to the +fileadapter/ folder of its
+        % source. The keys are the FunctionName of the adapters.
+        RelativeFilePaths (1,1) dictionary = dictionary(string.empty, string.empty)
+
         % LastFileCheckTime - Time (from tic) of the last scan or the last
         % check for changed adapter files, whichever is latest.
         LastFileCheckTime (1,1) uint64 = 0
@@ -51,8 +60,8 @@ classdef Registry < nansen.plugin.base.Registry
         function entries = list(obj, fileExtension)
         %list Return the struct array, optionally filtered by file extension.
         %
-        %   entries = list() returns all adapters, sidecar-based adapters
-        %     first, then class-based adapters, each sorted by name.
+        %   entries = list() returns all adapters, sorted by the path of
+        %     their file relative to the +fileadapter/ folder.
         %   entries = list(fileExtension) filters to adapters that support the
         %     given extension (with or without a leading dot).
             arguments
@@ -88,6 +97,7 @@ classdef Registry < nansen.plugin.base.Registry
         %
         %   See also nansen.plugin.base.Registry/reconcile
             obj.ScannedSources = struct('path', {}, 'files', {});
+            obj.RelativeFilePaths = dictionary(string.empty, string.empty);
             obj.LastFileCheckTime = tic();
             reconcile@nansen.plugin.base.Registry(obj)
         end
@@ -115,17 +125,21 @@ classdef Registry < nansen.plugin.base.Registry
             fileList = obj.listAdapterFiles(sourcePath);
             obj.ScannedSources(end+1) = struct('path', sourcePath, 'files', fileList);
 
-            if isempty(fileList)
-                entries = emptyEntry;
-                return
-            end
-
-            tbl = nansen.dataio.FileAdapter.buildFileAdapterTable(fileList);
-            if isempty(tbl)
-                entries = emptyEntry;
-            else
-                entries = table2struct(tbl);
-                entries = obj.normalizeEntries(entries);
+            % The table is built for one file at a time, because it has no
+            % row for a file that is not an adapter, and each adapter is
+            % stored with the path of its own file.
+            fileadapterRoot = fullfile(sourcePath, '+fileadapter');
+            entries = emptyEntry;
+            for i = 1:numel(fileList)
+                tbl = nansen.dataio.FileAdapter.buildFileAdapterTable(fileList(i));
+                if isempty(tbl)
+                    continue
+                end
+                entry = obj.normalizeEntries(table2struct(tbl));
+                filePath = string(fullfile(fileList(i).folder, fileList(i).name));
+                obj.RelativeFilePaths(entry.FunctionName) = ...
+                    erase(filePath, fileadapterRoot + filesep);
+                entries(end+1) = entry; %#ok<AGROW>
             end
         end
     end
@@ -169,13 +183,10 @@ classdef Registry < nansen.plugin.base.Registry
             end
         end
 
-        function entries = sortForListing(~, entries)
-        %sortForListing Order entries with sidecar-based adapters first, each kind by name.
-            [~, nameOrder] = sort([entries.FileAdapterName]);
-            entries = entries(nameOrder);
-
-            isSidecarBased = [entries.IsDynamic];
-            entries = [entries(isSidecarBased), entries(~isSidecarBased)];
+        function entries = sortForListing(obj, entries)
+        %sortForListing Order entries by the path of their file relative to +fileadapter/.
+            [~, pathOrder] = sort(obj.RelativeFilePaths([entries.FunctionName]));
+            entries = entries(pathOrder);
         end
 
         function entries = normalizeEntries(~, entries)

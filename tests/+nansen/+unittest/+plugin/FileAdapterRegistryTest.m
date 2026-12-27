@@ -161,15 +161,18 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
             testCase.verifyFalse(entries.IsDynamic)
         end
 
-        function testListOrderIsSidecarFirstThenByName(testCase)
-        %testListOrderIsSidecarFirstThenByName The list order does not follow the source order
+        function testListOrderFollowsRelativeFilePath(testCase)
+        %testListOrderFollowsRelativeFilePath The list order does not follow the source order
         %
         %   Callers use the first adapter listed for a file extension as the
-        %   default. The class-based adapter is in the source with the
-        %   highest priority and has the first name, and is listed last.
+        %   default. Sidecar-based adapters are listed first, then classes
+        %   in a class folder, then classes in a file, each by name. The
+        %   two classes are in the source with the highest priority, and
+        %   the class in a file has the first name of all.
             import matlab.unittest.fixtures.PathFixture
 
-            [codeFolder, projectSource] = testCase.makeClassAdapterSource('AlphaClassAdapter', 'mat');
+            [codeFolder, projectSource] = testCase.makeClassAdapterSource('AlphaFileClass', 'mat');
+            testCase.makeClassAdapterSource('YankeeFolderClass', 'mat', InClassFolder=true);
             moduleSource = testCase.makeSidecarSource('module', 'ZuluSidecar', 'mat');
             coreSource = testCase.makeSidecarSource('core', 'MikeSidecar', 'mat');
             testCase.applyFixture(PathFixture(codeFolder));
@@ -181,7 +184,7 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
 
             entries = reg.list("mat");
             testCase.verifyEqual([entries.FileAdapterName], ...
-                ["MikeSidecar", "ZuluSidecar", "AlphaClassAdapter"])
+                ["MikeSidecar", "ZuluSidecar", "YankeeFolderClass", "AlphaFileClass"])
 
             projectStub = struct('FileAdapterRegistry', reg);
             fileAdapterList = nansen.dataio.listFileAdapters("mat", Project=projectStub);
@@ -315,17 +318,28 @@ classdef FileAdapterRegistryTest < matlab.unittest.TestCase
             projectStub = struct('FileAdapterRegistry', registry);
         end
 
-        function [codeFolder, sourceFolder] = makeClassAdapterSource(testCase, adapterName, extension)
-        %makeClassAdapterSource Create a source with one class-based adapter.
+        function [codeFolder, sourceFolder] = makeClassAdapterSource(testCase, adapterName, extension, options)
+        %makeClassAdapterSource Write a class-based adapter to the class adapter source.
         %
         %   The source is a package folder in codeFolder, like the
         %   code/+projectname folder of a project. The package is named
         %   after the temporary folder, so that each test defines its own
-        %   class.
+        %   classes. The class file is written to the +fileadapter/ folder
+        %   of the source, or to an @adapterName folder in it when
+        %   InClassFolder is true.
+            arguments
+                testCase
+                adapterName (1,1) string
+                extension (1,1) string
+                options.InClassFolder (1,1) logical = false
+            end
             codeFolder = fullfile(testCase.TempDir, 'code');
             [~, packageName] = fileparts(testCase.TempDir);
             sourceFolder = fullfile(codeFolder, "+" + packageName);
             adapterFolder = fullfile(sourceFolder, '+fileadapter');
+            if options.InClassFolder
+                adapterFolder = fullfile(adapterFolder, "@" + adapterName);
+            end
             mkdir(adapterFolder)
 
             classDefinition = sprintf([ ...
